@@ -1,0 +1,30 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment & secrets (never commit; commit .env.example only)
+.env
+.env.*
+!.env.example
+
+# Private agent memory, toolbox profile & QA captures (public repo hygiene)
+MEMORY.md
+.ai-toolbox/
+.qa/
+
+# Local calibration photos & real student exports (never commit PII)
+test-data/
+samples/
+*.heic
+*.HEIC
+
+# Logs & editors
+logs/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

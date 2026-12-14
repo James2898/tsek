@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tsek Grade — Complete v1 UI Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ============================================================
+       Tsek Grade — Core Brand Palette
+       Olive Green (Main): #58771e
+       Deep Slate Navy:    #1b3644
+       Warm Sand Gold:     #ebd999
+       Burnt Amber:        #b85e00
+       ============================================================ */
+    :root {
+      --olive: #58771e;
+      --olive-dark: #476117;
+      --olive-soft: rgba(88, 119, 30, 0.13);
+      --slate: #1b3644;
+      --slate-muted: #526773;
+      --slate-light: #7c8f99;
+      --sand: #ebd999;
+      --sand-soft: rgba(235, 217, 153, 0.36);
+      --amber: #b85e00;
+      --amber-soft: rgba(184, 94, 0, 0.13);
+      --danger: #c0392b;
+      --danger-soft: rgba(192, 57, 43, 0.12);
+
+      --glass-bg: rgba(255, 255, 255, 0.72);
+      --glass-bg-strong: rgba(255, 255, 255, 0.88);
+      --glass-border: rgba(255, 255, 255, 0.88);
+      --glass-shadow: 0 12px 34px rgba(27, 54, 68, 0.06);
+      --pill-shadow: 0 6px 18px rgba(27, 54, 68, 0.07);
+      --divider: rgba(27, 54, 68, 0.08);
+      --table-head-bg: rgba(27, 54, 68, 0.045);
+
+      /* Theme 1: Soft Olive & Warm Sand */
+      --canvas-bg:
+        radial-gradient(ellipse 85% 60% at 15% 105%, rgba(88, 119, 30, 0.24) 0%, transparent 65%),
+        radial-gradient(ellipse 85% 65% at 88% 108%, rgba(235, 217, 153, 0.56) 0%, transparent 65%),
+        radial-gradient(ellipse 60% 45% at 50% 98%, rgba(88, 119, 30, 0.12) 0%, transparent 70%),
+        linear-gradient(180deg, #f9faf6 0%, #f4f5ee 48%, #eae9db 100%);
+    }
+
+    /* Theme 2: Olive & Deep Slate */
+    [data-theme="olive-slate"] {
+      --canvas-bg:
+        radial-gradient(ellipse 80% 60% at 12% 104%, rgba(88, 119, 30, 0.22) 0%, transparent 64%),
+        radial-gradient(ellipse 90% 65% at 86% 106%, rgba(27, 54, 68, 0.30) 0%, transparent 66%),
+        radial-gradient(ellipse 70% 50% at 50% 102%, rgba(27, 54, 68, 0.16) 0%, transparent 70%),
+        linear-gradient(180deg, #f6f8f9 0%, #eef2f3 50%, #dce4e7 100%);
+    }
+
+    /* Theme 3: Warm Sand & Burnt Amber */
+    [data-theme="sand-amber"] {
+      --canvas-bg:
+        radial-gradient(ellipse 85% 62% at 16% 105%, rgba(235, 217, 153, 0.58) 0%, transparent 65%),
+        radial-gradient(ellipse 80% 60% at 88% 106%, rgba(184, 94, 0, 0.22) 0%, transparent 64%),
+        radial-gradient(ellipse 65% 48% at 52% 100%, rgba(235, 217, 153, 0.34) 0%, transparent 68%),
+        linear-gradient(180deg, #fcfaf4 0%, #f7f3e7 50%, #efe4cc 100%);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--slate);
+      min-height: 100vh;
+      background: #e5e8e4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 16px 88px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ============================================================
+       Stage Container (Desktop & Simulated Mobile Frame)
+       ============================================================ */
+    .app-stage {
+      width: 100%;
+      max-width: 1320px;
+      min-height: 800px;
+      border-radius: 28px;
+      background: var(--canvas-bg);
+      box-shadow: 0 28px 70px rgba(27, 54, 68, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.78) inset;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.4s ease, max-width 0.35s ease, border-radius 0.35s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Simulated Mobile Read-Only Frame */
+    body.mobile-sim .app-stage {
+      max-width: 410px;
+      min-height: 780px;
+      border-radius: 38px;
+      box-shadow: 0 32px 70px rgba(27, 54, 68, 0.28), 0 0 0 10px #1b3644;
+    }
+    body.mobile-sim .desktop-only { display: none !important; }
+    body.mobile-sim .mobile-banner { display: flex !important; }
+    body.mobile-sim .app-shell { flex-direction: column; padding: 16px; gap: 14px; }
+    body.mobile-sim .sidebar {
+      width: 100%;
+      flex-direction: row;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--glass-border);
+      border-radius: 999px;
+      padding: 6px 10px;
+      order: 2;
+    }
+    body.mobile-sim .sidebar-top,
+    body.mobile-sim .rail-nav,
+    body.mobile-sim .sidebar-bottom { flex-direction: row; gap: 8px; }
+    body.mobile-sim .sidebar-logo { width: 34px; height: 34px; border-radius: 10px; }
+    body.mobile-sim .rail-btn { width: 36px; height: 36px; }
+    body.mobile-sim .kpi-strip { grid-template-columns: repeat(2, 1fr); gap: 12px 0; padding: 14px 0; }
+    body.mobile-sim .kpi-item { padding: 2px 14px; }
+    body.mobile-sim .kpi-item:nth-child(2) { border-right: none; }
+    body.mobile-sim .kpi-value { font-size: 22px; }
+    body.mobile-sim .dashboard-grid,
+    body.mobile-sim .review-split,
+    body.mobile-sim .settings-grid,
+    body.mobile-sim .key-grid-3 { grid-template-columns: 1fr !important; }
+    body.mobile-sim .topbar h1 { font-size: 20px; }
+    body.mobile-sim .avatar-info { display: none; }
+    body.mobile-sim .drawer-panel { width: 100%; border-radius: 26px 26px 0 0; }
+    body.mobile-sim .hide-mobile { display: none !important; }
+
+    .mobile-banner {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(235, 217, 153, 0.42);
+      border: 1px solid rgba(184, 94, 0, 0.22);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--slate);
+      line-height: 1.4;
+    }
+
+    /* ============================================================
+       Core Shared UI Elements
+       ============================================================ */
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-radius: 22px;
+      box-shadow: var(--glass-shadow);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 999px;
+      padding: 9px 16px;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+
+    .btn-primary {
+      background: var(--olive);
+      color: #ffffff;
+      box-shadow: 0 8px 20px rgba(88, 119, 30, 0.26);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--olive-dark); }
+
+    .btn-white {
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--slate);
+      border: 1px solid rgba(27, 54, 68, 0.09);
+      box-shadow: var(--pill-shadow);
+    }
+    .btn-white:hover:not(:disabled) { background: #ffffff; }
+
+    .btn-amber {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid rgba(184, 94, 0, 0.22);
+    }
+    .btn-amber:hover:not(:disabled) { background: rgba(184, 94, 0, 0.2); }
+
+    .btn-danger-soft {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border: 1px solid rgba(192, 57, 43, 0.2);
+    }
+    .btn-danger-soft:hover:not(:disabled) { background: rgba(192, 57, 43, 0.2); }
+
+    .btn-icon-circle {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--slate);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      box-shadow: 0 4px 14px rgba(27, 54, 68, 0.05);
+      transition: background 0.18s ease, transform 0.15s ease;
+    }
+    .btn-icon-circle:hover { background: #ffffff; transform: translateY(-1px); }
+
+    .badge-dot {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+      border: 1.5px solid #ffffff;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .pill-olive { background: var(--olive-soft); color: var(--olive); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); }
+    .pill-sand { background: var(--sand-soft); color: #6b5208; }
+    .pill-slate { background: rgba(27, 54, 68, 0.08); color: var(--slate-muted); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger); }
+
+    .input, .select {
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid rgba(27, 54, 68, 0.14);
+      background: rgba(255, 255, 255, 0.88);
+      padding: 0 13px;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--slate);
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--olive);
+      box-shadow: 0 0 0 3px rgba(88, 119, 30, 0.15);
+      background: #ffffff;
+    }
+
+    .alert-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 16px;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .alert-amber {
+      background: rgba(235, 217, 153, 0.42);
+      border: 1px solid rgba(184, 94, 0, 0.25);
+      color: var(--slate);
+    }
+    .alert-olive {
+      background: rgba(88, 119, 30, 0.10);
+      border: 1px solid rgba(88, 119, 30, 0.24);
+      color: var(--slate);
+    }
+
+    /* ============================================================
+       SCREEN 1: LOGIN VIEW
+       ============================================================ */
+    #screen-login {
+      display: none;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 20px;
+    }
+    #screen-login.active { display: flex; }
+
+    .login-wrap { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 16px; }
+    .login-card { padding: 34px 32px 30px; background: rgba(255, 255, 255, 0.78); border-radius: 26px; }
+    .brand-lockup { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .brand-mark {
+      width: 44px; height: 44px; border-radius: 14px; background: var(--olive); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 20px rgba(88, 119, 30, 0.28); flex-shrink: 0;
+    }
+    .brand-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 12px; color: var(--slate-muted); }
+    .login-heading { font-size: 23px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .login-desc { font-size: 13px; color: var(--slate-muted); line-height: 1.5; margin-bottom: 22px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--slate); }
+    .field .input { width: 100%; height: 44px; }
+    .login-submit { width: 100%; height: 45px; margin-top: 6px; font-size: 14px; }
+    .login-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--divider);
+      font-size: 12px; color: var(--slate-muted);
+    }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--olive); display: inline-block; }
+    .status-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--olive); }
+    .login-footer-note { text-align: center; font-size: 12px; color: var(--slate-muted); line-height: 1.5; }
+
+    /* ============================================================
+       AUTHENTICATED APP SHELL (Left Rail + Dynamic Screens)
+       ============================================================ */
+    #app-shell {
+      display: none;
+      flex: 1;
+      flex-direction: row;
+      padding: 22px 24px 24px 20px;
+      gap: 20px;
+    }
+    #app-shell.active { display: flex; }
+
+    .sidebar {
+      width: 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+      flex-shrink: 0;
+    }
+    .sidebar-top { display: flex; flex-direction: column; align-items: center; gap: 26px; }
+    .sidebar-logo {
+      width: 44px; height: 44px; border-radius: 14px; background: var(--olive); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 20px rgba(88, 119, 30, 0.28); cursor: pointer;
+    }
+    .rail-nav, .sidebar-bottom { display: flex; flex-direction: column; gap: 11px; }
+    .rail-btn {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.68);
+      background: rgba(255, 255, 255, 0.52);
+      color: var(--slate-muted);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; position: relative; transition: all 0.16s ease;
+    }
+    .rail-btn:hover { background: rgba(255, 255, 255, 0.92); color: var(--slate); transform: translateY(-1px); }
+    .rail-btn.active {
+      background: #ffffff; color: var(--olive); border-color: #ffffff;
+      box-shadow: 0 8px 20px rgba(27, 54, 68, 0.10);
+    }
+    .rail-btn.danger:hover { color: var(--amber); background: #ffffff; }
+    .rail-btn::after {
+      content: attr(data-tip);
+      position: absolute; left: 54px; background: var(--slate); color: #fff;
+      font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px;
+      white-space: nowrap; opacity: 0; pointer-events: none;
+      transform: translateX(-4px); transition: opacity 0.15s ease, transform 0.15s ease; z-index: 40;
+    }
+    .rail-btn:hover::after { opacity: 1; transform: translateX(0); }
+
+    .main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+
+    .sub-screen { display: none; flex-direction: column; gap: 16px; flex: 1; }
+    .sub-screen.active { display: flex; }
+
+    /* Minimal Top Header */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; flex-wrap: wrap;
+    }
+    .topbar h1 { font-size: 24px; font-weight: 400; letter-spacing: -0.02em; line-height: 1.2; }
+    .topbar h1 strong { font-weight: 700; }
+    .topbar-sub { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--slate-muted); margin-top: 3px; }
+    .topbar-right { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+
+    .back-link {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600;
+      color: var(--slate-muted); cursor: pointer; margin-bottom: 4px; background: none; border: none; font-family: inherit;
+    }
+    .back-link:hover { color: var(--olive); }
+
+    .avatar-pill {
+      display: inline-flex; align-items: center; gap: 9px; padding: 4px 12px 4px 5px;
+      border-radius: 999px; background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.9); box-shadow: 0 4px 14px rgba(27, 54, 68, 0.05);
+    }
+    .avatar-circle {
+      width: 32px; height: 32px; border-radius: 50%; background: var(--slate); color: var(--sand);
+      font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; position: relative;
+    }
+    .avatar-circle::after {
+      content: ""; position: absolute; bottom: 0; right: 0; width: 8px; height: 8px;
+      border-radius: 50%; background: var(--olive); border: 2px solid #fff;
+    }
+    .avatar-name { font-size: 12px; font-weight: 600; line-height: 1.15; }
+    .avatar-role { font-size: 10.5px; color: var(--slate-light); }
+
+    /* KPI Strip */
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); padding: 16px 0; }
+    .kpi-item { padding: 2px 22px; border-right: 1px solid var(--divider); display: flex; flex-direction: column; gap: 8px; }
+    .kpi-item:last-child { border-right: none; }
+    .kpi-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--slate-muted); }
+    .kpi-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .kpi-value { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+    .kpi-delta { font-size: 11.5px; font-weight: 600; color: var(--olive); }
+    .kpi-delta.warn { color: var(--amber); }
+
+    /* Home Grid */
+    .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+    .col-left, .col-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+    .quickstart-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .qs-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .qs-left { display: flex; align-items: center; gap: 13px; }
+    .qs-icon {
+      width: 46px; height: 46px; border-radius: 15px;
+      background: linear-gradient(135deg, var(--olive) 0%, #6f9329 100%);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 18px rgba(88, 119, 30, 0.24); flex-shrink: 0;
+    }
+    .qs-title { font-size: 15.5px; font-weight: 700; margin-bottom: 2px; }
+    .qs-sub { font-size: 12px; color: var(--slate-muted); }
+    .qs-actions { display: flex; align-items: center; gap: 8px; }
+
+    .drop-strip {
+      border: 1.5px dashed rgba(88, 119, 30, 0.36); background: rgba(255, 255, 255, 0.54);
+      border-radius: 15px; padding: 13px 16px; display: flex; align-items: center;
+      justify-content: space-between; gap: 12px; cursor: pointer; transition: all 0.18s ease;
+    }
+    .drop-strip:hover { background: rgba(255, 255, 255, 0.84); border-color: var(--olive); }
+
+    /* Tables */
+    .table-card { padding: 18px 0 8px; overflow: hidden; }
+    .card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 20px 12px; flex-wrap: wrap; }
+    .card-title { font-size: 15px; font-weight: 700; }
+    .filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .filter-chip {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid transparent; background: transparent; color: var(--slate-muted);
+      cursor: pointer; transition: all 0.15s ease; font-family: inherit;
+    }
+    .filter-chip:hover { background: rgba(255, 255, 255, 0.72); color: var(--slate); }
+    .filter-chip.active { background: var(--olive); color: #fff; box-shadow: 0 4px 12px rgba(88, 119, 30, 0.24); }
+
+    .data-table { width: 100%; border-collapse: collapse; text-align: left; }
+    .data-table thead th {
+      background: var(--table-head-bg); padding: 9px 14px;
+      font-size: 11.5px; font-weight: 600; color: var(--slate-muted);
+    }
+    .data-table thead th:first-child { padding-left: 20px; }
+    .data-table thead th:last-child { padding-right: 20px; text-align: right; }
+    .data-table tbody tr { border-bottom: 1px solid var(--divider); transition: background 0.14s ease; }
+    .data-table tbody tr.clickable { cursor: pointer; }
+    .data-table tbody tr:last-child { border-bottom: none; }
+    .data-table tbody tr:hover { background: rgba(255, 255, 255, 0.56); }
+    .data-table tbody td { padding: 13px 14px; font-size: 13px; vertical-align: middle; }
+    .data-table tbody td:first-child { padding-left: 20px; }
+    .data-table tbody td:last-child { padding-right: 20px; text-align: right; }
+
+    .exam-cell { display: flex; align-items: center; gap: 11px; }
+    .exam-badge {
+      width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center;
+      justify-content: center; font-size: 11.5px; font-weight: 700; flex-shrink: 0;
+    }
+    .exam-badge.olive { background: var(--olive-soft); color: var(--olive); }
+    .exam-badge.sand { background: var(--sand-soft); color: #7a5c08; }
+    .exam-badge.slate { background: rgba(27, 54, 68, 0.10); color: var(--slate); }
+    .exam-badge.amber { background: var(--amber-soft); color: var(--amber); }
+
+    .cell-main { font-weight: 600; color: var(--slate); margin-bottom: 1px; }
+    .cell-sub { font-size: 11.5px; color: var(--slate-light); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--slate-muted); }
+
+    /* Side cards */
+    .side-card { padding: 18px 18px 20px; }
+    .side-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .side-card-head .sub { font-size: 11.5px; color: var(--slate-light); font-weight: 500; }
+    .progress-list { display: flex; flex-direction: column; gap: 13px; }
+    .progress-item { display: flex; align-items: center; gap: 11px; }
+    .sec-tag {
+      width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--divider); font-size: 10.5px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .progress-body { flex: 1; min-width: 0; }
+    .progress-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
+    .bar-track { height: 5px; border-radius: 999px; background: rgba(27, 54, 68, 0.09); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--olive); transition: width 0.3s ease; }
+    .bar-fill.amber { background: var(--amber); }
+
+    .attention-list { display: flex; flex-direction: column; gap: 13px; }
+    .attn-row { display: flex; align-items: flex-start; gap: 11px; }
+    .attn-icon {
+      width: 32px; height: 32px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .attn-icon.amber { background: var(--amber-soft); color: var(--amber); }
+    .attn-icon.olive { background: var(--olive-soft); color: var(--olive); }
+    .attn-title { font-size: 12.5px; font-weight: 600; margin-bottom: 1px; }
+    .attn-meta { font-size: 11.5px; color: var(--slate-muted); margin-bottom: 3px; }
+    .text-link {
+      font-size: 12px; font-weight: 600; color: var(--olive);
+      text-decoration: none; cursor: pointer; background: none; border: none; font-family: inherit;
+    }
+    .text-link:hover { text-decoration: underline; }
+
+    /* ============================================================
+       SCREEN 4: CREATE / EDIT EXAM & ANSWER KEYS
+       ============================================================ */
+    .form-grid { display: grid; grid-template-columns: 2fr 1.5fr 1fr 1fr; gap: 12px; padding: 18px 20px; }
+    .key-editor-card { padding: 18px 20px 20px; }
+    .set-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .set-pill {
+      padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      border: 1px solid rgba(27, 54, 68, 0.12); background: rgba(255, 255, 255, 0.72);
+      color: var(--slate-muted); cursor: pointer; font-family: inherit; transition: all 0.15s ease;
+    }
+    .set-pill.active { background: var(--olive); color: #fff; border-color: var(--olive); }
+
+    .key-grid-3 {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px;
+    }
+    .key-col {
+      background: rgba(255, 255, 255, 0.56); border: 1px solid var(--divider);
+      border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .key-col-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--slate-light); margin-bottom: 4px;
+    }
+    .key-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 3px 4px; border-radius: 8px;
+    }
+    .key-row.inactive { opacity: 0.28; pointer-events: none; }
+    .key-row:nth-child(5n + 1) { margin-bottom: 4px; }
+    .key-num { font-size: 12px; font-weight: 600; color: var(--slate-muted); width: 24px; }
+    .bubble-group { display: flex; gap: 6px; }
+    .key-bubble {
+      width: 26px; height: 26px; border-radius: 50%;
+      border: 1.5px solid rgba(27, 54, 68, 0.22); background: #fff;
+      font-size: 11px; font-weight: 700; color: var(--slate-muted);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: all 0.12s ease; font-family: inherit;
+    }
+    .key-bubble:hover { border-color: var(--olive); color: var(--olive); }
+    .key-bubble.selected { background: var(--olive); border-color: var(--olive); color: #fff; }
+
+    /* ============================================================
+       SCREEN 5: EXAM WORKSPACE (3 TABS: RESULTS, SCAN, REVIEW)
+       ============================================================ */
+    .workspace-tabs {
+      display: inline-flex; gap: 6px; padding: 5px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.62); border: 1px solid var(--glass-border);
+      align-self: flex-start;
+    }
+    .ws-tab {
+      padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      border: none; background: transparent; color: var(--slate-muted);
+      cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 7px;
+      transition: all 0.16s ease;
+    }
+    .ws-tab:hover { color: var(--slate); }
+    .ws-tab.active { background: var(--olive); color: #fff; box-shadow: 0 5px 14px rgba(88, 119, 30, 0.26); }
+    .tab-count {
+      font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      background: rgba(184, 94, 0, 0.16); color: var(--amber); font-weight: 700;
+    }
+    .ws-tab.active .tab-count { background: rgba(255, 255, 255, 0.24); color: #fff; }
+
+    .ws-panel { display: none; flex-direction: column; gap: 15px; }
+    .ws-panel.active { display: flex; }
+
+    /* Scan Dropzone */
+    .scan-dropzone {
+      padding: 28px 24px; text-align: center;
+      border: 2px dashed rgba(88, 119, 30, 0.38); background: rgba(255, 255, 255, 0.56);
+      border-radius: 20px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .scan-dropzone h3 { font-size: 16px; font-weight: 700; }
+    .scan-dropzone p { font-size: 12.5px; color: var(--slate-muted); max-width: 480px; }
+
+    /* Review Split Pane */
+    .review-split {
+      display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; align-items: start;
+    }
+    .sheet-viewer-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .sheet-canvas-wrap {
+      background: #ffffff; border-radius: 16px; border: 1px solid rgba(27, 54, 68, 0.12);
+      padding: 14px; box-shadow: inset 0 2px 8px rgba(27, 54, 68, 0.04);
+    }
+    .sheet-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--slate-muted); }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; vertical-align: middle; }
+
+    /* Duplicate Side-by-Side */
+    .dup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .dup-card {
+      padding: 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.78);
+      border: 2px solid transparent; display: flex; flex-direction: column; gap: 10px;
+    }
+    .dup-card.recommended { border-color: var(--olive); }
+
+    /* ============================================================
+       SCREEN 6: SETTINGS & STORAGE
+       ============================================================ */
+    .settings-grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 16px; align-items: start; }
+    .settings-card { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+    .storage-meter {
+      height: 10px; border-radius: 999px; background: rgba(27, 54, 68, 0.09); overflow: hidden;
+    }
+
+    /* ============================================================
+       MODALS & MARKED SHEET SLIDE-OVER DRAWER
+       ============================================================ */
+    .overlay-backdrop {
+      position: absolute; inset: 0; background: rgba(27, 54, 68, 0.34);
+      backdrop-filter: blur(4px); z-index: 60;
+      display: none; align-items: center; justify-content: flex-end;
+    }
+    .overlay-backdrop.center { justify-content: center; padding: 20px; }
+    .overlay-backdrop.open { display: flex; }
+
+    .drawer-panel {
+      width: 520px; max-width: 100%; height: 100%;
+      background: #f8f9f5; border-left: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: -18px 0 46px rgba(27, 54, 68, 0.16);
+      display: flex; flex-direction: column; overflow-y: auto; padding: 22px; gap: 16px;
+    }
+    .modal-panel {
+      width: 560px; max-width: 100%; max-height: 90%; overflow-y: auto;
+      background: #f8f9f5; border-radius: 24px; padding: 24px;
+      box-shadow: 0 24px 60px rgba(27, 54, 68, 0.24);
+      display: flex; flex-direction: column; gap: 16px;
+    }
+
+    /* Interactive Marked OMR Sheet Mini-Mockup */
+    .omr-sheet {
+      background: #fff; border: 1.5px solid #2a3a44; border-radius: 8px; padding: 12px;
+      font-size: 11px; color: #1b3644; position: relative;
+    }
+    .omr-banner {
+      background: #1b3644; color: #fff; border-radius: 6px; padding: 7px 10px;
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+      font-size: 11px; font-weight: 600;
+    }
+    .omr-banner .score-hl { color: var(--sand); font-weight: 700; }
+    .omr-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; }
+    .omr-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(27, 54, 68, 0.06);
+    }
+    .omr-row.flagged-row { background: rgba(184, 94, 0, 0.07); border-color: rgba(184, 94, 0, 0.28); }
+    .omr-bubbles { display: flex; gap: 5px; }
+    .omr-b {
+      width: 21px; height: 21px; border-radius: 50%; border: 1.2px solid #9aa9b2;
+      font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+      position: relative; background: #fff; color: #526773; cursor: pointer;
+    }
+    /* Translucent Marking Semantics */
+    .omr-b.pencil { background: radial-gradient(circle, #38464f 45%, #65747d 100%); color: #fff; border-color: #38464f; }
+    .omr-b.mark-correct { box-shadow: 0 0 0 3px rgba(88, 119, 30, 0.42); background: rgba(88, 119, 30, 0.78); color: #fff; border-color: var(--olive); }
+    .omr-b.mark-wrong { box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.32); background: rgba(192, 57, 43, 0.75); color: #fff; border-color: var(--danger); }
+    .omr-b.mark-expected { border: 2px solid var(--olive); color: var(--olive); background: rgba(88, 119, 30, 0.14); }
+    .omr-b.mark-blank-expected { border: 2px dashed var(--danger); color: var(--danger); background: rgba(192, 57, 43, 0.09); }
+    .omr-b.mark-amber { box-shadow: 0 0 0 3px rgba(184, 94, 0, 0.34); background: rgba(184, 94, 0, 0.72); color: #fff; border-color: var(--amber); }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: 22px; right: 24px; background: var(--slate); color: #fff;
+      padding: 13px 18px; border-radius: 16px; box-shadow: 0 16px 40px rgba(27, 54, 68, 0.28);
+      font-size: 13px; display: none; flex-direction: column; gap: 6px; min-width: 280px; z-index: 120;
+    }
+    .toast.show { display: flex; }
+
+    /* ============================================================
+       FLOATING PREVIEW DOCK
+       ============================================================ */
+    .preview-dock {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(27, 54, 68, 0.94); backdrop-filter: blur(14px); color: #fff;
+      border-radius: 999px; padding: 6px 8px; display: flex; align-items: center; gap: 5px;
+      box-shadow: 0 14px 36px rgba(27, 54, 68, 0.30); z-index: 100;
+      max-width: calc(100vw - 20px); overflow-x: auto;
+    }
+    .dock-group { display: flex; align-items: center; gap: 3px; }
+    .dock-sep { width: 1px; height: 20px; background: rgba(255, 255, 255, 0.18); margin: 0 4px; flex-shrink: 0; }
+    .dock-label {
+      font-size: 10.5px; font-weight: 700; color: rgba(235, 217, 153, 0.88);
+      padding: 0 6px 0 8px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+    }
+    .dock-btn {
+      font-family: inherit; font-size: 11.5px; font-weight: 600; color: rgba(255, 255, 255, 0.78);
+      background: transparent; border: none; padding: 6px 11px; border-radius: 999px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .dock-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.11); }
+    .dock-btn.active { background: var(--olive); color: #fff; }
+    .swatch { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.8); display: inline-block; }
+
+    @media (max-width: 1040px) {
+      .dashboard-grid, .review-split, .settings-grid { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: repeat(2, 1fr); }
+      .key-grid-3 { grid-template-columns: 1fr; }
+      .kpi-strip { grid-template-columns: repeat(2, 1fr); gap: 12px 0; }
+      .kpi-item:nth-child(2) { border-right: none; }
+    }
+  </style>
+</head>
+<body data-theme="sand-amber">
+
+  <!-- Toast Notification (PDF / CSV / Save feedback) -->
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <strong id="toast-title">Working…</strong>
+    <span id="toast-body" style="font-size:12px;color:rgba(255,255,255,0.82);"></span>
+    <div id="toast-bar-wrap" class="bar-track" style="background:rgba(255,255,255,0.18);display:none;">
+      <div id="toast-bar" class="bar-fill" style="width:0%;background:var(--sand);"></div>
+    </div>
+  </div>
+
+  <div class="app-stage">
+
+    <!-- ============================================================
+         SCREEN 1: LOGIN
+         ============================================================ -->
+    <section id="screen-login" class="active" aria-label="Teacher Login">
+      <div class="login-wrap">
+        <div class="glass-card login-card">
+          <div class="brand-lockup">
+            <div class="brand-mark">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l2.7 2.7L16.5 9"/></svg>
+            </div>
+            <div>
+              <div class="brand-title">Tsek Grade</div>
+              <div class="brand-sub">Batch Photo Grader for ZipGrade</div>
+            </div>
+          </div>
+
+          <h1 class="login-heading">Welcome back</h1>
+          <p class="login-desc">Sign in to your private teacher workspace to grade 60-item sheets and export marked results.</p>
+
+          <form id="login-form">
+            <div class="field">
+              <label for="email">Email address</label>
+              <input id="email" class="input" type="email" value="ms.santos@school.edu.ph" required />
+            </div>
+            <div class="field">
+              <label for="password">Password</label>
+              <input id="password" class="input" type="password" value="••••••••••••" required />
+            </div>
+            <button type="submit" class="btn btn-primary login-submit">
+              Sign in to Workspace →
+            </button>
+          </form>
+
+          <div class="login-meta">
+            <span class="status-chip"><span class="status-dot"></span>Local scanner ready</span>
+            <span>Private v1 · Single teacher</span>
+          </div>
+        </div>
+
+        <p class="login-footer-note">
+          Photos are scanned locally in your desktop browser.<br />
+          Mobile browsers open in read-only view for checking scores &amp; marked sheets.
+        </p>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         AUTHENTICATED WORKSPACE SHELL (SCREENS 2–6)
+         ============================================================ -->
+    <div id="app-shell" class="app-shell">
+
+      <!-- Slim Left Icon Rail -->
+      <aside class="sidebar" aria-label="Main navigation">
+        <div class="sidebar-top">
+          <div class="sidebar-logo" onclick="navigate('home')" title="Tsek Grade">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l2.7 2.7L16.5 9"/></svg>
+          </div>
+          <nav class="rail-nav">
+            <button class="rail-btn active" data-nav="home" data-tip="Exams Dashboard" onclick="navigate('home')">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            </button>
+            <button class="rail-btn" data-nav="students" data-tip="Student Roster" onclick="navigate('students')">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </button>
+            <button class="rail-btn desktop-only" data-nav="exam-review" data-tip="Review Queue (3)" onclick="openExamWorkspace('review')">
+              <span class="badge-dot"></span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </button>
+            <button class="rail-btn" data-nav="exam" data-tip="Active Exam Workspace" onclick="openExamWorkspace('results')">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+          <button class="rail-btn" data-nav="settings" data-tip="Settings & Storage" onclick="navigate('settings')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button class="rail-btn danger" data-tip="Sign Out" onclick="goLogin()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Column -->
+      <main class="main-area">
+
+        <!-- Mobile Read-Only Notice (only visible in Mobile Preview) -->
+        <div class="mobile-banner">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2.2" style="flex-shrink:0;"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span>Read-only mobile view — switch to a desktop browser to scan sheets, edit keys, or export PDFs.</span>
+        </div>
+
+        <!-- ==========================================================
+             SCREEN 2: HOME / EXAMS DASHBOARD
+             ========================================================== -->
+        <section id="sub-home" class="sub-screen active">
+          <header class="topbar">
+            <div>
+              <h1>Good morning, <strong>Ms. Santos</strong></h1>
+              <div class="topbar-sub">
+                <span class="status-dot"></span>
+                <span>Desktop scanner ready · 60-item ZipGrade layout</span>
+              </div>
+            </div>
+            <div class="topbar-right">
+              <button class="btn btn-primary desktop-only" onclick="navigate('keys')">+ New Exam</button>
+              <button class="btn-icon-circle desktop-only" title="3 sheets need review" onclick="openExamWorkspace('review')">
+                <span class="badge-dot"></span>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              </button>
+              <div class="avatar-pill">
+                <div class="avatar-circle">MS</div>
+                <div class="avatar-info">
+                  <div class="avatar-name">Ms. Santos</div>
+                  <div class="avatar-role">Grade 11 Science</div>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <!-- Unified 4-KPI Strip -->
+          <section class="glass-card kpi-strip">
+            <div class="kpi-item">
+              <div class="kpi-label">Total Exams</div>
+              <div class="kpi-row"><span class="kpi-value">12</span><span class="kpi-delta">4 this quarter</span></div>
+            </div>
+            <div class="kpi-item">
+              <div class="kpi-label">Sheets Graded</div>
+              <div class="kpi-row"><span class="kpi-value">486</span><span class="kpi-delta">99.4% auto-read</span></div>
+            </div>
+            <div class="kpi-item">
+              <div class="kpi-label">Needs Review</div>
+              <div class="kpi-row"><span class="kpi-value">5</span><span class="kpi-delta warn">2 exams pending</span></div>
+            </div>
+            <div class="kpi-item">
+              <div class="kpi-label">Roster Students</div>
+              <div class="kpi-row"><span class="kpi-value">148</span><span class="kpi-delta">4 sections</span></div>
+            </div>
+          </section>
+
+          <div class="dashboard-grid">
+            <div class="col-left">
+              <!-- Quick-Start Scan Banner (Desktop) -->
+              <section class="glass-card quickstart-card desktop-only">
+                <div class="qs-top">
+                  <div class="qs-left">
+                    <div class="qs-icon">
+                      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+                    </div>
+                    <div>
+                      <div class="qs-title">Continue Grading: Q2 General Chemistry Midterm</div>
+                      <div class="qs-sub">60 items · Sets A–D · 45 scored, 3 flagged sheets awaiting review</div>
+                    </div>
+                  </div>
+                  <div class="qs-actions">
+                    <button class="btn btn-white" onclick="openExamWorkspace('review')">
+                      <span style="width:7px;height:7px;border-radius:50%;background:var(--amber);"></span>
+                      Review (3)
+                    </button>
+                    <button class="btn btn-primary" onclick="openExamWorkspace('scan')">Upload Batch</button>
+                  </div>
+                </div>
+                <div class="drop-strip" onclick="openExamWorkspace('scan')">
+                  <span style="font-size:13px;">Drop up to <strong style="color:var(--olive);">50 sheet photos</strong> here to scan locally in your browser</span>
+                  <span style="font-size:11.5px;color:var(--slate-light);">JPEG · PNG · WebP · HEIC</span>
+                </div>
+              </section>
+
+              <!-- Recent Exams Table -->
+              <section class="glass-card table-card">
+                <div class="card-header">
+                  <h2 class="card-title">Recent Exams</h2>
+                  <div class="filter-row">
+                    <button class="filter-chip active" data-exam-filter="all">All (5)</button>
+                    <button class="filter-chip" data-exam-filter="flagged">Needs Review (2)</button>
+                    <button class="filter-chip" data-exam-filter="finalized">Finalized (3)</button>
+                  </div>
+                </div>
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Exam &amp; Subject</th>
+                      <th class="hide-mobile">Format</th>
+                      <th>Status</th>
+                      <th class="hide-mobile">Sheet Photos</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="home-exams-tbody">
+                    <tr class="clickable" data-status="flagged" onclick="openExamWorkspace('results')">
+                      <td>
+                        <div class="exam-cell">
+                          <div class="exam-badge olive">GC</div>
+                          <div><div class="cell-main">Q2 General Chemistry Midterm</div><div class="cell-sub">Grade 11 · 12 mins ago</div></div>
+                        </div>
+                      </td>
+                      <td class="hide-mobile">60 items · Sets A–D</td>
+                      <td><span class="pill pill-olive">45 OK</span> <span class="pill pill-amber">3 Flagged</span></td>
+                      <td class="hide-mobile"><span class="pill pill-sand">Active · 29d left</span></td>
+                      <td><span class="text-link">Open →</span></td>
+                    </tr>
+                    <tr class="clickable" data-status="flagged" onclick="openExamWorkspace('results')">
+                      <td>
+                        <div class="exam-cell">
+                          <div class="exam-badge amber">ST</div>
+                          <div><div class="cell-main">Quiz 4: Stoichiometry &amp; Moles</div><div class="cell-sub">Grade 11 · Yesterday</div></div>
+                        </div>
+                      </td>
+                      <td class="hide-mobile">40 items · Sets A–B</td>
+                      <td><span class="pill pill-olive">36 OK</span> <span class="pill pill-amber">2 Flagged</span></td>
+                      <td class="hide-mobile"><span class="pill pill-sand">Active · 28d left</span></td>
+                      <td><span class="text-link">Open →</span></td>
+                    </tr>
+                    <tr class="clickable" data-status="finalized" onclick="openExamWorkspace('results')">
+                      <td>
+                        <div class="exam-cell">
+                          <div class="exam-badge slate">PH</div>
+                          <div><div class="cell-main">Q1 Physics Long Test 2</div><div class="cell-sub">Grade 11 · Dec 08, 2026</div></div>
+                        </div>
+                      </td>
+                      <td class="hide-mobile">50 items · Set A</td>
+                      <td><span class="pill pill-olive">146 / 148 Scored</span></td>
+                      <td class="hide-mobile"><span class="pill pill-sand">Active · 23d left</span></td>
+                      <td><span class="text-link">Open →</span></td>
+                    </tr>
+                    <tr class="clickable" data-status="finalized" onclick="openExamWorkspace('results')">
+                      <td>
+                        <div class="exam-cell">
+                          <div class="exam-badge sand">ES</div>
+                          <div><div class="cell-main">Earth Science Unit 3 Check</div><div class="cell-sub">Grade 11 · Nov 27, 2026</div></div>
+                        </div>
+                      </td>
+                      <td class="hide-mobile">30 items · Sets A–B</td>
+                      <td><span class="pill pill-olive">148 / 148 Scored</span></td>
+                      <td class="hide-mobile"><span class="pill pill-slate">Cleared</span></td>
+                      <td><span class="text-link">Open →</span></td>
+                    </tr>
+                    <tr class="clickable" data-status="finalized" onclick="openExamWorkspace('results')">
+                      <td>
+                        <div class="exam-cell">
+                          <div class="exam-badge olive">GC</div>
+                          <div><div class="cell-main">Q1 General Chemistry Finals</div><div class="cell-sub">Grade 11 · Nov 14, 2026</div></div>
+                        </div>
+                      </td>
+                      <td class="hide-mobile">60 items · Sets A–D</td>
+                      <td><span class="pill pill-olive">145 / 148 Scored</span></td>
+                      <td class="hide-mobile"><span class="pill pill-slate">Cleared</span></td>
+                      <td><span class="text-link">Open →</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </section>
+            </div>
+
+            <div class="col-right">
+              <section class="glass-card side-card">
+                <div class="side-card-head"><h2 class="card-title">Section Progress</h2><span class="sub">Q2 Midterm</span></div>
+                <div class="progress-list">
+                  <div class="progress-item">
+                    <div class="sec-tag">DI</div>
+                    <div class="progress-body">
+                      <div class="progress-top"><span>11 - DIAMOND</span><span>96%</span></div>
+                      <div class="bar-track"><div class="bar-fill" style="width:96%"></div></div>
+                    </div>
+                  </div>
+                  <div class="progress-item">
+                    <div class="sec-tag">EM</div>
+                    <div class="progress-body">
+                      <div class="progress-top"><span>11 - EMERALD</span><span>88%</span></div>
+                      <div class="bar-track"><div class="bar-fill" style="width:88%"></div></div>
+                    </div>
+                  </div>
+                  <div class="progress-item">
+                    <div class="sec-tag">RU</div>
+                    <div class="progress-body">
+                      <div class="progress-top"><span>11 - RUBY</span><span>72%</span></div>
+                      <div class="bar-track"><div class="bar-fill amber" style="width:72%"></div></div>
+                    </div>
+                  </div>
+                  <div class="progress-item">
+                    <div class="sec-tag">SA</div>
+                    <div class="progress-body">
+                      <div class="progress-top"><span>11 - SAPPHIRE</span><span>100%</span></div>
+                      <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="glass-card side-card">
+                <div class="side-card-head"><h2 class="card-title">Queue &amp; Storage</h2><span class="sub">v1 Free Tier</span></div>
+                <div class="attention-list">
+                  <div class="attn-row">
+                    <div class="attn-icon amber">!</div>
+                    <div>
+                      <div class="attn-title">Q2 Chemistry Midterm</div>
+                      <div class="attn-meta">3 flagged · 1 duplicate, 1 blank, 1 QR</div>
+                      <button class="text-link desktop-only" onclick="openExamWorkspace('review')">Resolve now →</button>
+                    </div>
+                  </div>
+                  <div class="attn-row" style="padding-top:10px;border-top:1px solid var(--divider);">
+                    <div class="attn-icon olive">DB</div>
+                    <div style="flex:1;">
+                      <div class="attn-title">Warped Photo Storage</div>
+                      <div class="attn-meta" id="home-storage-label">48 MB of 1 GB · 30-day TTL</div>
+                      <div class="bar-track" style="margin-top:6px;"><div class="bar-fill" id="home-storage-bar" style="width:14%"></div></div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================================
+             SCREEN 3: STUDENT ROSTER
+             ========================================================== -->
+        <section id="sub-students" class="sub-screen">
+          <header class="topbar">
+            <div>
+              <h1><strong>Student Roster</strong></h1>
+              <div class="topbar-sub">Global list · 148 students across 4 sections · Upserts safely on QR ID</div>
+            </div>
+            <div class="topbar-right desktop-only">
+              <button class="btn btn-white" onclick="showToast('Quick Add', 'Inline student form opens here for missing students.')">+ Add Student</button>
+              <button class="btn btn-primary" onclick="openModal('modal-csv')">Import ZipGrade CSV</button>
+            </div>
+          </header>
+
+          <section class="glass-card table-card">
+            <div class="card-header">
+              <div class="filter-row">
+                <button class="filter-chip active" data-sec-filter="all">All Sections (148)</button>
+                <button class="filter-chip" data-sec-filter="11 - DIAMOND">11 - DIAMOND</button>
+                <button class="filter-chip" data-sec-filter="11 - EMERALD">11 - EMERALD</button>
+                <button class="filter-chip" data-sec-filter="11 - RUBY">11 - RUBY</button>
+              </div>
+              <input id="student-search" class="input" style="height:34px;width:230px;" placeholder="Search name or QR ID…" />
+            </div>
+
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Student Name</th>
+                  <th>Section</th>
+                  <th class="hide-mobile">ZipGrade QR Value</th>
+                  <th class="hide-mobile">Exams Graded</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="roster-tbody">
+                <tr data-sec="11 - DIAMOND">
+                  <td><div class="exam-cell"><div class="exam-badge olive">SA</div><div><div class="cell-main">Santos, Alex Rivera</div><div class="cell-sub">ID #6789012</div></div></div></td>
+                  <td><span class="pill pill-slate">11 - DIAMOND</span></td>
+                  <td class="hide-mobile mono">12345.6789012.90001101</td>
+                  <td class="hide-mobile">12 exams</td>
+                  <td><span class="pill pill-olive">Synced</span></td>
+                </tr>
+                <tr data-sec="11 - DIAMOND">
+                  <td><div class="exam-cell"><div class="exam-badge sand">AR</div><div><div class="cell-main">Alvarez, Rafael Miguel</div><div class="cell-sub">ID #6789014</div></div></div></td>
+                  <td><span class="pill pill-slate">11 - DIAMOND</span></td>
+                  <td class="hide-mobile mono">12345.6789014.90001102</td>
+                  <td class="hide-mobile">12 exams</td>
+                  <td><span class="pill pill-olive">Synced</span></td>
+                </tr>
+                <tr data-sec="11 - EMERALD">
+                  <td><div class="exam-cell"><div class="exam-badge slate">DP</div><div><div class="cell-main">Dela Cruz, Patricia Mae</div><div class="cell-sub">ID #6789029</div></div></div></td>
+                  <td><span class="pill pill-slate">11 - EMERALD</span></td>
+                  <td class="hide-mobile mono">12345.6789029.90001204</td>
+                  <td class="hide-mobile">11 exams</td>
+                  <td><span class="pill pill-olive">Synced</span></td>
+                </tr>
+                <tr data-sec="11 - RUBY">
+                  <td><div class="exam-cell"><div class="exam-badge amber">PM</div><div><div class="cell-main">Peña, Mateo Lorenzo</div><div class="cell-sub">ID #6789041</div></div></div></td>
+                  <td><span class="pill pill-slate">11 - RUBY</span></td>
+                  <td class="hide-mobile mono">12345.6789041.90001309</td>
+                  <td class="hide-mobile">12 exams</td>
+                  <td><span class="pill pill-olive">Synced</span></td>
+                </tr>
+                <tr data-sec="11 - RUBY">
+                  <td><div class="exam-cell"><div class="exam-badge olive">RS</div><div><div class="cell-main">Reyes, Sofia Beatriz</div><div class="cell-sub">ID #6789055</div></div></div></td>
+                  <td><span class="pill pill-slate">11 - RUBY</span></td>
+                  <td class="hide-mobile mono">12345.6789055.90001312</td>
+                  <td class="hide-mobile">10 exams</td>
+                  <td><span class="pill pill-olive">Synced</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </section>
+
+        <!-- ==========================================================
+             SCREEN 4: CREATE / EDIT EXAM & ANSWER KEYS
+             ========================================================== -->
+        <section id="sub-keys" class="sub-screen">
+          <header class="topbar">
+            <div>
+              <button class="back-link" onclick="navigate('home')">← Back to Exams</button>
+              <h1><strong>Exam &amp; Answer Keys</strong></h1>
+            </div>
+            <div class="topbar-right">
+              <button class="btn btn-white" onclick="openExamWorkspace('results')">Cancel</button>
+              <button class="btn btn-primary" onclick="saveAnswerKeys()">Save &amp; Auto-Rescore</button>
+            </div>
+          </header>
+
+          <div class="alert-banner alert-amber">
+            <span><strong>Auto-rescore enabled:</strong> Editing an answer key after grading automatically recalculates scores and updates live sheet overlays &amp; future PDF exports.</span>
+          </div>
+
+          <section class="glass-card form-grid">
+            <div class="field" style="margin:0;">
+              <label>Exam Title</label>
+              <input class="input" style="width:100%;" value="Q2 General Chemistry Midterm" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label>Subject</label>
+              <input class="input" style="width:100%;" value="General Chemistry 1" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label>Active Items (1–60)</label>
+              <input id="item-count-input" class="input" style="width:100%;" type="number" min="1" max="60" value="60" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label>Sheet Layout</label>
+              <input class="input" style="width:100%;opacity:0.7;" value="zg60 (60-item)" disabled />
+            </div>
+          </section>
+
+          <section class="glass-card key-editor-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <h2 class="card-title">Answer Keys (Sets A–D)</h2>
+                <div class="cell-sub" style="margin-top:2px;">Click bubbles to set correct answers. Items beyond active count are ignored &amp; never flagged.</div>
+              </div>
+              <div class="set-tabs">
+                <button class="set-pill active" data-set-tab="A">Set A · 60/60</button>
+                <button class="set-pill" data-set-tab="B">Set B · 60/60</button>
+                <button class="set-pill" data-set-tab="C">Set C · 60/60</button>
+                <button class="set-pill" data-set-tab="D">Set D · Optional</button>
+              </div>
+            </div>
+
+            <!-- Interactive 3-Column 60-Item Answer Key Grid -->
+            <div id="key-grid-container" class="key-grid-3"></div>
+          </section>
+        </section>
+
+        <!-- ==========================================================
+             SCREEN 5: EXAM WORKSPACE (5a Results / 5b Scan / 5c Review)
+             ========================================================== -->
+        <section id="sub-exam" class="sub-screen">
+          <header class="topbar">
+            <div>
+              <button class="back-link" onclick="navigate('home')">← All Exams</button>
+              <h1><strong>Q2 General Chemistry Midterm</strong></h1>
+              <div class="topbar-sub">60 items · Sets A–D · 45 scored · 3 flagged · Photos active (29d left)</div>
+            </div>
+            <div class="topbar-right desktop-only">
+              <button class="btn btn-white btn-sm" onclick="navigate('keys')">Edit Keys</button>
+              <button class="btn btn-white btn-sm" onclick="exportCSV()">Export CSV</button>
+              <button class="btn btn-primary btn-sm" onclick="exportPDF()">Export Marked PDF</button>
+            </div>
+          </header>
+
+          <!-- Workspace 3 Tabs -->
+          <div class="workspace-tabs">
+            <button class="ws-tab active" data-ws-tab="results" onclick="switchWorkspaceTab('results')">Results (48)</button>
+            <button class="ws-tab desktop-only" data-ws-tab="scan" onclick="switchWorkspaceTab('scan')">Scan &amp; Upload</button>
+            <button class="ws-tab desktop-only" data-ws-tab="review" onclick="switchWorkspaceTab('review')">
+              Review Queue <span class="tab-count" id="review-badge">4</span>
+            </button>
+          </div>
+
+          <!-- TAB 5a: RESULTS -->
+          <div id="ws-results" class="ws-panel active">
+            <div class="alert-banner alert-amber">
+              <span><strong>3 sheets still need review.</strong> Exports will mark unresolved rows as <code>flagged</code> (and watermark them in the PDF) while excluding rejected sheets.</span>
+              <button class="btn btn-white btn-sm desktop-only" onclick="switchWorkspaceTab('review')">Open Review →</button>
+            </div>
+
+            <section class="glass-card kpi-strip">
+              <div class="kpi-item"><div class="kpi-label">Class Average</div><div class="kpi-row"><span class="kpi-value">84.2%</span><span class="kpi-delta">50.5 / 60</span></div></div>
+              <div class="kpi-item"><div class="kpi-label">Highest Score</div><div class="kpi-row"><span class="kpi-value">58</span><span class="kpi-delta">96.7%</span></div></div>
+              <div class="kpi-item"><div class="kpi-label">Scored Sheets</div><div class="kpi-row"><span class="kpi-value">45</span><span class="kpi-delta">OK + Resolved</span></div></div>
+              <div class="kpi-item"><div class="kpi-label">Needs Review</div><div class="kpi-row"><span class="kpi-value">3</span><span class="kpi-delta warn">1 dup · 1 blank · 1 QR</span></div></div>
+            </section>
+
+            <section class="glass-card table-card">
+              <div class="card-header">
+                <h2 class="card-title">Student Submissions</h2>
+                <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--slate-muted);cursor:pointer;">
+                  <input id="toggle-absent" type="checkbox" style="accent-color:var(--olive);" />
+                  Include absent students (2)
+                </label>
+              </div>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th class="hide-mobile">Section</th>
+                    <th>Set</th>
+                    <th>Score</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="results-tbody">
+                  <tr class="clickable" onclick="openMarkedDrawer('Santos, Alex Rivera', '11 - DIAMOND', 'Set B', '52 / 60 (86.7%)', 'ok')">
+                    <td><div class="cell-main">Santos, Alex Rivera</div></td>
+                    <td class="hide-mobile">11 - DIAMOND</td>
+                    <td><span class="pill pill-slate">Set B</span></td>
+                    <td><strong>52 / 60</strong> <span class="cell-sub">(86.7%)</span></td>
+                    <td><span class="pill pill-olive">OK</span></td>
+                    <td><span class="text-link">Marked Sheet →</span></td>
+                  </tr>
+                  <tr class="clickable" onclick="openMarkedDrawer('Alvarez, Rafael Miguel', '11 - DIAMOND', 'Set A', '58 / 60 (96.7%)', 'resolved')">
+                    <td><div class="cell-main">Alvarez, Rafael Miguel</div></td>
+                    <td class="hide-mobile">11 - DIAMOND</td>
+                    <td><span class="pill pill-slate">Set A</span></td>
+                    <td><strong>58 / 60</strong> <span class="cell-sub">(96.7%)</span></td>
+                    <td><span class="pill pill-olive">Resolved</span></td>
+                    <td><span class="text-link">Marked Sheet →</span></td>
+                  </tr>
+                  <tr class="clickable" onclick="openMarkedDrawer('Dela Cruz, Patricia Mae', '11 - EMERALD', 'Set C', '44 / 60 (73.3%)', 'flagged')">
+                    <td><div class="cell-main">Dela Cruz, Patricia Mae</div></td>
+                    <td class="hide-mobile">11 - EMERALD</td>
+                    <td><span class="pill pill-slate">Set C</span></td>
+                    <td><strong>44 / 60</strong> <span class="cell-sub">(73.3%)</span></td>
+                    <td><span class="pill pill-amber">Flagged (Blank)</span></td>
+                    <td><span class="text-link">Marked Sheet →</span></td>
+                  </tr>
+                  <tr class="clickable" onclick="openMarkedDrawer('Peña, Mateo Lorenzo', '11 - RUBY', 'Set B', '49 / 60 (81.7%)', 'ok')">
+                    <td><div class="cell-main">Peña, Mateo Lorenzo</div></td>
+                    <td class="hide-mobile">11 - RUBY</td>
+                    <td><span class="pill pill-slate">Set B</span></td>
+                    <td><strong>49 / 60</strong> <span class="cell-sub">(81.7%)</span></td>
+                    <td><span class="pill pill-olive">OK</span></td>
+                    <td><span class="text-link">Marked Sheet →</span></td>
+                  </tr>
+                  <tr class="absent-row" style="display:none;opacity:0.62;">
+                    <td><div class="cell-main">Reyes, Sofia Beatriz</div></td>
+                    <td class="hide-mobile">11 - RUBY</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td><span class="pill pill-slate">Absent</span></td>
+                    <td><span class="cell-sub">Not scanned</span></td>
+                  </tr>
+                  <tr class="absent-row" style="display:none;opacity:0.62;">
+                    <td><div class="cell-main">Torres, Gabriel Luis</div></td>
+                    <td class="hide-mobile">11 - SAPPHIRE</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td><span class="pill pill-slate">Absent</span></td>
+                    <td><span class="cell-sub">Not scanned</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </div>
+
+          <!-- TAB 5b: SCAN & UPLOAD (DESKTOP ONLY) -->
+          <div id="ws-scan" class="ws-panel">
+            <div class="alert-banner alert-olive">
+              <span><span class="status-dot" style="margin-right:6px;"></span><strong>OpenCV WASM + ZXing QR Ready.</strong> Photos are warped and scored locally in your browser; raw camera files never leave your computer.</span>
+              <span class="pill pill-olive">Batch limit: ~50 photos</span>
+            </div>
+
+            <section class="glass-card" style="padding:20px;">
+              <div class="scan-dropzone">
+                <div class="qs-icon" style="width:52px;height:52px;">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </div>
+                <h3>Drop ZipGrade 60-item photos here</h3>
+                <p>Supports JPEG, PNG, WebP, and iPhone HEIC. Each sheet saves to Supabase the instant it finishes — safe if you scan in multiple small batches.</p>
+                <div style="display:flex;gap:10px;margin-top:6px;">
+                  <button class="btn btn-primary" onclick="simulateBatchScan()">Simulate 4-Photo Batch Scan</button>
+                  <button class="btn btn-white" onclick="showToast('File Picker', 'Opens native desktop file picker for JPEG/PNG/WebP/HEIC.')">Browse Files</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="glass-card table-card">
+              <div class="card-header">
+                <h2 class="card-title">Live Batch Queue</h2>
+                <span id="scan-progress-label" class="pill pill-olive">4 / 4 processed · 11.2s</span>
+              </div>
+              <table class="data-table">
+                <thead>
+                  <tr><th>Photo File</th><th>Detected Student</th><th>Result</th><th>Warped Upload</th><th></th></tr>
+                </thead>
+                <tbody id="scan-queue-tbody">
+                  <tr>
+                    <td><div class="cell-main">IMG_4821.HEIC</div><div class="cell-sub">4.8 MB → 184 KB warped</div></td>
+                    <td>Santos, Alex Rivera · Set B</td>
+                    <td><span class="pill pill-olive">OK · 52/60</span></td>
+                    <td><span class="cell-sub">Saved</span></td>
+                    <td><button class="text-link" onclick="openMarkedDrawer('Santos, Alex Rivera','11 - DIAMOND','Set B','52 / 60 (86.7%)','ok')">View</button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="cell-main">IMG_4822.JPG</div><div class="cell-sub">3.1 MB → 196 KB warped</div></td>
+                    <td>Dela Cruz, Patricia Mae · Set C</td>
+                    <td><span class="pill pill-amber">Flagged · Blank Q4</span></td>
+                    <td><span class="cell-sub">Saved</span></td>
+                    <td><button class="text-link" onclick="switchWorkspaceTab('review')">Resolve →</button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="cell-main">IMG_4823.HEIC</div><div class="cell-sub">5.2 MB → 201 KB warped</div></td>
+                    <td>Alvarez, Rafael Miguel · Set A</td>
+                    <td><span class="pill pill-amber">Flagged · Duplicate</span></td>
+                    <td><span class="cell-sub">Saved</span></td>
+                    <td><button class="text-link" onclick="switchWorkspaceTab('review'); setReviewMode('duplicate')">Compare →</button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="cell-main">IMG_4824.JPG</div><div class="cell-sub">2.9 MB · Corner mark missing</div></td>
+                    <td>—</td>
+                    <td><span class="pill pill-danger">Rejected · Marks not found</span></td>
+                    <td><span class="cell-sub">Skipped</span></td>
+                    <td><button class="text-link" onclick="switchWorkspaceTab('review'); setReviewMode('rejected')">Inspect →</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </div>
+
+          <!-- TAB 5c: REVIEW QUEUE (DESKTOP ONLY) -->
+          <div id="ws-review" class="ws-panel">
+            <div class="filter-row">
+              <button class="filter-chip active" data-rev-mode="bubble" onclick="setReviewMode('bubble')">Bubble / QR Issue (2)</button>
+              <button class="filter-chip" data-rev-mode="duplicate" onclick="setReviewMode('duplicate')">Duplicate Scan (1)</button>
+              <button class="filter-chip" data-rev-mode="rejected" onclick="setReviewMode('rejected')">Rejected Photo (1)</button>
+            </div>
+
+            <!-- Review Mode 1: Split-Pane Interactive Bubble & QR Resolver -->
+            <div id="rev-panel-bubble" class="review-split">
+              <section class="glass-card sheet-viewer-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <h3 class="card-title">Interactive Marked Sheet</h3>
+                  <span class="pill pill-amber">Click any bubble to override</span>
+                </div>
+                <div class="sheet-canvas-wrap">
+                  <div class="omr-sheet" id="review-omr-sheet"></div>
+                </div>
+                <div class="sheet-legend">
+                  <span><span class="legend-dot" style="background:var(--olive);"></span>Correct</span>
+                  <span><span class="legend-dot" style="background:var(--danger);"></span>Wrong choice</span>
+                  <span><span class="legend-dot" style="border:2px solid var(--olive);background:#fff;"></span>Correct key</span>
+                  <span><span class="legend-dot" style="background:var(--amber);"></span>Multi-fill / Ambiguous</span>
+                </div>
+              </section>
+
+              <section class="glass-card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+                <div>
+                  <span class="pill pill-amber" style="margin-bottom:6px;">2 Flags on this sheet</span>
+                  <h3 class="card-title">Resolve Sheet #IMG_4822</h3>
+                </div>
+
+                <div class="field" style="margin:0;">
+                  <label>Assigned Student (QR Matched)</label>
+                  <select class="select" style="width:100%;">
+                    <option selected>Dela Cruz, Patricia Mae — 11 - EMERALD</option>
+                    <option>Santos, Alex Rivera — 11 - DIAMOND</option>
+                    <option>Peña, Mateo Lorenzo — 11 - RUBY</option>
+                    <option>+ Quick-add missing student…</option>
+                  </select>
+                </div>
+
+                <div class="field" style="margin:0;">
+                  <label>Answer Key Set</label>
+                  <div class="set-tabs">
+                    <button class="set-pill" onclick="this.parentElement.querySelectorAll('.set-pill').forEach(b=>b.classList.remove('active'));this.classList.add('active')">Set A</button>
+                    <button class="set-pill" onclick="this.parentElement.querySelectorAll('.set-pill').forEach(b=>b.classList.remove('active'));this.classList.add('active')">Set B</button>
+                    <button class="set-pill active" onclick="this.parentElement.querySelectorAll('.set-pill').forEach(b=>b.classList.remove('active'));this.classList.add('active')">Set C</button>
+                    <button class="set-pill" onclick="this.parentElement.querySelectorAll('.set-pill').forEach(b=>b.classList.remove('active'));this.classList.add('active')">Set D</button>
+                  </div>
+                </div>
+
+                <div style="background:rgba(255,255,255,0.68);border:1px solid var(--divider);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;">
+                  <div style="font-size:12px;font-weight:700;">Flagged Items</div>
+                  <div style="display:flex;justify-content:space-between;font-size:12.5px;">
+                    <span><strong>Q4:</strong> Blank (Key: C)</span>
+                    <span class="pill pill-danger">Blank</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:12.5px;">
+                    <span><strong>Q7:</strong> Multi-fill A &amp; B (Key: B)</span>
+                    <span class="pill pill-amber">2+ Filled</span>
+                  </div>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;border-top:1px solid var(--divider);">
+                  <div>
+                    <div class="cell-sub">Recalculated Score</div>
+                    <strong id="review-live-score" style="font-size:18px;">44 / 60 (73.3%)</strong>
+                  </div>
+                  <button class="btn btn-primary" onclick="resolveReviewSheet()">Save &amp; Next Flagged →</button>
+                </div>
+              </section>
+            </div>
+
+            <!-- Review Mode 2: Side-by-Side Duplicate Scan Resolution -->
+            <div id="rev-panel-duplicate" style="display:none;flex-direction:column;gap:14px;">
+              <div class="alert-banner alert-amber">
+                <span><strong>Duplicate Student Detected:</strong> <strong>Alvarez, Rafael Miguel (11 - DIAMOND)</strong> was scanned twice. Newer EXIF capture time is pre-selected.</span>
+              </div>
+              <div class="dup-grid">
+                <div class="dup-card recommended">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong>Scan A · IMG_4823.HEIC</strong>
+                    <span class="pill pill-olive">Recommended · EXIF Newer</span>
+                  </div>
+                  <div class="cell-sub">Captured 10:14 AM · Sharp focus · Score: <strong>58 / 60 (96.7%)</strong> · 0 bubble flags</div>
+                  <div class="omr-sheet" style="opacity:0.95;">
+                    <div class="omr-banner"><span>Alvarez, Rafael Miguel · Set A</span><span class="score-hl">58/60</span></div>
+                    <div style="text-align:center;padding:24px 10px;color:var(--olive);font-weight:600;">Clean warped sheet preview · High contrast</div>
+                  </div>
+                  <button class="btn btn-primary" onclick="showToast('Duplicate Resolved', 'Kept Scan A (58/60) and removed Scan B from storage.')">Keep Scan A &amp; Delete B</button>
+                </div>
+
+                <div class="dup-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong>Scan B · IMG_4809.JPG</strong>
+                    <span class="pill pill-slate">Earlier · 10:12 AM</span>
+                  </div>
+                  <div class="cell-sub">Captured 10:12 AM · Slight glare · Score: <strong>56 / 60 (93.3%)</strong> · 2 low-confidence bubbles</div>
+                  <div class="omr-sheet" style="opacity:0.75;">
+                    <div class="omr-banner" style="background:#526773;"><span>Alvarez, Rafael Miguel · Set A</span><span>56/60</span></div>
+                    <div style="text-align:center;padding:24px 10px;color:var(--amber);font-weight:600;">Earlier photo · Glare on Q18–Q20</div>
+                  </div>
+                  <button class="btn btn-white" onclick="showToast('Duplicate Resolved', 'Kept Scan B (56/60) and removed Scan A from storage.')">Keep Scan B Instead</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Review Mode 3: Rejected Photo -->
+            <div id="rev-panel-rejected" style="display:none;">
+              <section class="glass-card" style="padding:22px;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:14px;">
+                  <div class="exam-badge" style="width:48px;height:48px;background:var(--danger-soft);color:var(--danger);font-size:18px;">!</div>
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                      <strong style="font-size:15px;">IMG_4824.JPG</strong>
+                      <span class="pill pill-danger">MARKS_NOT_FOUND</span>
+                    </div>
+                    <div class="cell-sub" style="font-size:12.5px;">Bottom-right page registration square was occluded by a shadow/finger. Retake this sheet flat on a desk and drop it into Scan &amp; Upload.</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn btn-white" onclick="switchWorkspaceTab('scan')">Upload Retake</button>
+                  <button class="btn btn-danger-soft" onclick="showToast('Rejected Photo Dismissed', 'IMG_4824.JPG removed from queue.')">Dismiss &amp; Delete</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================================
+             SCREEN 6: SETTINGS & STORAGE
+             ========================================================== -->
+        <section id="sub-settings" class="sub-screen">
+          <header class="topbar">
+            <div>
+              <h1><strong>Settings &amp; Storage</strong></h1>
+              <div class="topbar-sub">Private v1 account · Supabase Free Tier (1 GB Storage, 30-day warped photo TTL)</div>
+            </div>
+          </header>
+
+          <div class="settings-grid">
+            <section class="glass-card settings-card">
+              <h2 class="card-title">Teacher Account</h2>
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div class="avatar-circle" style="width:44px;height:44px;font-size:15px;">MS</div>
+                <div>
+                  <div class="cell-main">Ms. Santos</div>
+                  <div class="cell-sub">ms.santos@school.edu.ph</div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--divider);font-size:12.5px;">
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--slate-muted);">Auth Method</span><strong>Email / Password (v1)</strong></div>
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--slate-muted);">Google OAuth</span><span class="pill pill-slate">Planned v2</span></div>
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--slate-muted);">Database Status</span><span class="pill pill-olive">Connected</span></div>
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--slate-muted);">WASM Scanner Engine</span><span class="pill pill-olive">Cached locally</span></div>
+              </div>
+              <button class="btn btn-amber" style="align-self:flex-start;" onclick="goLogin()">Sign Out</button>
+            </section>
+
+            <section class="glass-card settings-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h2 class="card-title">Warped Sheet Photo Storage</h2>
+                <span class="pill pill-olive" id="storage-pill">48 MB / 1,024 MB</span>
+              </div>
+              <div class="storage-meter">
+                <div class="bar-fill" id="storage-meter-bar" style="width:5%;"></div>
+              </div>
+              <p style="font-size:12.5px;color:var(--slate-muted);line-height:1.5;">
+                Only compressed clean warped JPEGs (~180 KB/sheet) are stored so you can view marked sheets on mobile and build PDF compilations. Photos auto-purge after <strong>30 days</strong>; scores &amp; CSV exports remain forever.
+              </p>
+
+              <table class="data-table" style="margin:0 -22px;width:calc(100% + 44px);">
+                <thead>
+                  <tr><th>Exam</th><th>Photos</th><th>Auto-Purge</th><th></th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><div class="cell-main">Q2 Chemistry Midterm</div></td>
+                    <td>48 sheets (9.2 MB)</td>
+                    <td>29 days left</td>
+                    <td><button class="btn btn-white btn-sm desktop-only" onclick="clearExamPhotos(this, 9)">Clear Photos</button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="cell-main">Quiz 4: Stoichiometry</div></td>
+                    <td>38 sheets (7.1 MB)</td>
+                    <td>28 days left</td>
+                    <td><button class="btn btn-white btn-sm desktop-only" onclick="clearExamPhotos(this, 7)">Clear Photos</button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="cell-main">Q1 Physics Long Test 2</div></td>
+                    <td>146 sheets (26.4 MB)</td>
+                    <td>23 days left</td>
+                    <td><button class="btn btn-white btn-sm desktop-only" onclick="clearExamPhotos(this, 26)">Clear Photos</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- ============================================================
+         SLIDE-OVER DRAWER: MARKED SHEET INSPECTOR (Desktop & Mobile)
+         ============================================================ -->
+    <div id="drawer-marked" class="overlay-backdrop" onclick="if(event.target===this) closeModal('drawer-marked')">
+      <div class="drawer-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <h2 class="card-title" id="drawer-student-name">Santos, Alex Rivera</h2>
+            <div class="cell-sub" id="drawer-student-meta">11 - DIAMOND · Set B · 52 / 60 (86.7%)</div>
+          </div>
+          <button class="btn-icon-circle" onclick="closeModal('drawer-marked')" aria-label="Close">✕</button>
+        </div>
+
+        <div id="drawer-omr-container"></div>
+
+        <div class="sheet-legend">
+          <span><span class="legend-dot" style="background:var(--olive);"></span>Correct</span>
+          <span><span class="legend-dot" style="background:var(--danger);"></span>Wrong</span>
+          <span><span class="legend-dot" style="border:2px solid var(--olive);background:#fff;"></span>Correct key</span>
+          <span><span class="legend-dot" style="background:var(--amber);"></span>Multi-fill</span>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid var(--divider);">
+          <button class="btn btn-white desktop-only" style="flex:1;" onclick="closeModal('drawer-marked'); switchWorkspaceTab('review');">Override in Review</button>
+          <button class="btn btn-primary desktop-only" style="flex:1;" onclick="exportPDF()">Download Marked PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         MODAL: CSV ROSTER IMPORT (Column Mapping + Dry-Run Preview)
+         ============================================================ -->
+    <div id="modal-csv" class="overlay-backdrop center" onclick="if(event.target===this) closeModal('modal-csv')">
+      <div class="modal-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <h2 class="card-title">Import ZipGrade Student CSV</h2>
+            <div class="cell-sub">Upserts by QR ID · Existing submissions are never broken</div>
+          </div>
+          <button class="btn-icon-circle" onclick="closeModal('modal-csv')">✕</button>
+        </div>
+
+        <div style="background:#fff;border:1px solid var(--divider);border-radius:14px;padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+          <div><label style="font-size:11px;font-weight:700;color:var(--slate-muted);">Student Name</label><select class="select" style="width:100%;height:34px;margin-top:4px;"><option>Last, First (col 1)</option></select></div>
+          <div><label style="font-size:11px;font-weight:700;color:var(--slate-muted);">Section</label><select class="select" style="width:100%;height:34px;margin-top:4px;"><option>Class (col 2)</option></select></div>
+          <div><label style="font-size:11px;font-weight:700;color:var(--slate-muted);">QR Value</label><select class="select" style="width:100%;height:34px;margin-top:4px;"><option>ZipGrade ID (col 3)</option></select></div>
+        </div>
+
+        <div class="alert-banner alert-olive">
+          <span><strong>Dry-Run Summary:</strong> 12 new students · 134 updated · 0 duplicate QR conflicts · UTF-8 verified (<code>Peña</code> intact)</span>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn btn-white" onclick="closeModal('modal-csv')">Cancel</button>
+          <button class="btn btn-primary" onclick="closeModal('modal-csv'); showToast('Roster Imported', '12 students added and 134 existing records updated.')">Confirm Upsert</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============================================================
+       FLOATING PREVIEW DOCK (All 6 Screens + 3 Gradients + Mobile)
+       ============================================================ -->
+  <div class="preview-dock" role="toolbar" aria-label="Prototype Controls">
+    <div class="dock-group">
+      <span class="dock-label">Screens</span>
+      <button class="dock-btn active" data-dock-screen="login" onclick="goLogin()">1. Login</button>
+      <button class="dock-btn" data-dock-screen="home" onclick="navigate('home')">2. Home</button>
+      <button class="dock-btn" data-dock-screen="students" onclick="navigate('students')">3. Roster</button>
+      <button class="dock-btn" data-dock-screen="keys" onclick="navigate('keys')">4. Keys</button>
+      <button class="dock-btn" data-dock-screen="exam-results" onclick="openExamWorkspace('results')">5a. Results</button>
+      <button class="dock-btn" data-dock-screen="exam-scan" onclick="openExamWorkspace('scan')">5b. Scan</button>
+      <button class="dock-btn" data-dock-screen="exam-review" onclick="openExamWorkspace('review')">5c. Review</button>
+      <button class="dock-btn" data-dock-screen="settings" onclick="navigate('settings')">6. Settings</button>
+    </div>
+    <div class="dock-sep"></div>
+    <div class="dock-group">
+      <span class="dock-label">Gradient</span>
+      <button class="dock-btn" data-set-theme="olive-sand" onclick="switchTheme('olive-sand')"><span class="swatch" style="background:linear-gradient(135deg,#58771e,#ebd999)"></span>Olive/Sand</button>
+      <button class="dock-btn" data-set-theme="olive-slate" onclick="switchTheme('olive-slate')"><span class="swatch" style="background:linear-gradient(135deg,#58771e,#1b3644)"></span>Olive/Slate</button>
+      <button class="dock-btn active" data-set-theme="sand-amber" onclick="switchTheme('sand-amber')"><span class="swatch" style="background:linear-gradient(135deg,#ebd999,#b85e00)"></span>Sand/Amber</button>
+    </div>
+    <div class="dock-sep"></div>
+    <button id="btn-mobile-toggle" class="dock-btn" onclick="toggleMobileSim()">Mobile View</button>
+  </div>
+
+  <script>
+    // ============================================================
+    // Navigation & Theme Switching
+    // ============================================================
+    const screenLogin = document.getElementById('screen-login');
+    const appShell = document.getElementById('app-shell');
+    const subScreens = ['home', 'students', 'keys', 'exam', 'settings'];
+    let storageMB = 48;
+
+    function setActiveDock(key) {
+      document.querySelectorAll('[data-dock-screen]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.dockScreen === key);
+      });
+    }
+
+    function goLogin() {
+      screenLogin.classList.add('active');
+      appShell.classList.remove('active');
+      setActiveDock('login');
+    }
+
+    function navigate(screen) {
+      screenLogin.classList.remove('active');
+      appShell.classList.add('active');
+      subScreens.forEach((id) => {
+        document.getElementById('sub-' + id).classList.toggle('active', id === screen);
+      });
+      document.querySelectorAll('[data-nav]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.nav === screen);
+      });
+      setActiveDock(screen);
+    }
+
+    function openExamWorkspace(tab) {
+      navigate('exam');
+      switchWorkspaceTab(tab);
+    }
+
+    function switchWorkspaceTab(tab) {
+      if (document.body.classList.contains('mobile-sim') && tab !== 'results') {
+        tab = 'results';
+      }
+      document.querySelectorAll('[data-ws-tab]').forEach((b) => b.classList.toggle('active', b.dataset.wsTab === tab));
+      ['results', 'scan', 'review'].forEach((t) => {
+        document.getElementById('ws-' + t).classList.toggle('active', t === tab);
+      });
+      document.querySelectorAll('[data-nav]').forEach((btn) => {
+        const target = tab === 'review' ? 'exam-review' : 'exam';
+        btn.classList.toggle('active', btn.dataset.nav === target);
+      });
+      setActiveDock('exam-' + tab);
+    }
+
+    function switchTheme(theme) {
+      document.body.setAttribute('data-theme', theme);
+      document.querySelectorAll('[data-set-theme]').forEach((b) => b.classList.toggle('active', b.dataset.setTheme === theme));
+    }
+
+    function toggleMobileSim() {
+      const on = document.body.classList.toggle('mobile-sim');
+      document.getElementById('btn-mobile-toggle').classList.toggle('active', on);
+      if (on && document.getElementById('sub-exam').classList.contains('active')) {
+        switchWorkspaceTab('results');
+      }
+      if (on && document.getElementById('sub-keys').classList.contains('active')) {
+        navigate('home');
+      }
+    }
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      navigate('home');
+    });
+
+    // ============================================================
+    // Filters (Home Exams, Roster, Absent Toggle)
+    // ============================================================
+    document.querySelectorAll('[data-exam-filter]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('[data-exam-filter]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        const f = chip.dataset.examFilter;
+        document.querySelectorAll('#home-exams-tbody tr').forEach((r) => {
+          r.style.display = (f === 'all' || r.dataset.status === f) ? '' : 'none';
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-sec-filter]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('[data-sec-filter]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        filterRoster();
+      });
+    });
+    document.getElementById('student-search').addEventListener('input', filterRoster);
+
+    function filterRoster() {
+      const activeSec = document.querySelector('[data-sec-filter].active').dataset.secFilter;
+      const q = document.getElementById('student-search').value.trim().toLowerCase();
+      document.querySelectorAll('#roster-tbody tr').forEach((r) => {
+        const matchSec = activeSec === 'all' || r.dataset.sec === activeSec;
+        const matchQ = !q || r.textContent.toLowerCase().includes(q);
+        r.style.display = (matchSec && matchQ) ? '' : 'none';
+      });
+    }
+
+    document.getElementById('toggle-absent').addEventListener('change', (e) => {
+      document.querySelectorAll('.absent-row').forEach((r) => {
+        r.style.display = e.target.checked ? '' : 'none';
+      });
+    });
+
+    // ============================================================
+    // Screen 4: Interactive 60-Item Answer Key Grid
+    // ============================================================
+    const sampleKey = ['B','A','D','C','B','A','B','D','C','A','B','C','D','A','B','C','A','D','B','C'];
+    function renderKeyGrid(activeCount) {
+      const container = document.getElementById('key-grid-container');
+      container.innerHTML = '';
+      const ranges = [[1, 20], [21, 40], [41, 60]];
+      ranges.forEach(([start, end]) => {
+        const col = document.createElement('div');
+        col.className = 'key-col';
+        col.innerHTML = `<div class="key-col-title">Items ${start} – ${end}</div>`;
+        for (let i = start; i <= end; i++) {
+          const row = document.createElement('div');
+          row.className = 'key-row' + (i > activeCount ? ' inactive' : '');
+          const ans = sampleKey[(i - 1) % sampleKey.length];
+          row.innerHTML = `
+            <span class="key-num">${i}.</span>
+            <div class="bubble-group">
+              ${['A','B','C','D'].map((c) => `<button type="button" class="key-bubble ${c===ans?'selected':''}">${c}</button>`).join('')}
+            </div>
+          `;
+          row.querySelectorAll('.key-bubble').forEach((b) => {
+            b.addEventListener('click', () => {
+              row.querySelectorAll('.key-bubble').forEach((x) => x.classList.remove('selected'));
+              b.classList.add('selected');
+            });
+          });
+          col.appendChild(row);
+        }
+        container.appendChild(col);
+      });
+    }
+    renderKeyGrid(60);
+
+    document.getElementById('item-count-input').addEventListener('input', (e) => {
+      const val = Math.max(1, Math.min(60, parseInt(e.target.value, 10) || 60));
+      renderKeyGrid(val);
+    });
+
+    document.querySelectorAll('[data-set-tab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('[data-set-tab]').forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        renderKeyGrid(parseInt(document.getElementById('item-count-input').value, 10) || 60);
+      });
+    });
+
+    function saveAnswerKeys() {
+      showToast('Answer Key Saved', '45 existing submissions automatically re-scored and overlays refreshed.');
+      openExamWorkspace('results');
+    }
+
+    // ============================================================
+    // Interactive Marked OMR Sheet Renderer (Drawer & Review Queue)
+    // ============================================================
+    const sampleItems = [
+      { q: 1, key: 'B', student: ['B'], state: 'correct' },
+      { q: 2, key: 'A', student: ['C'], state: 'wrong' },
+      { q: 3, key: 'D', student: ['D'], state: 'correct' },
+      { q: 4, key: 'C', student: [],    state: 'blank' },
+      { q: 5, key: 'B', student: ['B'], state: 'correct' },
+      { q: 6, key: 'A', student: ['A'], state: 'correct' },
+      { q: 7, key: 'B', student: ['A','B'], state: 'multi' },
+      { q: 8, key: 'D', student: ['D'], state: 'correct' },
+      { q: 9, key: 'C', student: ['A'], state: 'wrong' },
+      { q: 10, key: 'A', student: ['A'], state: 'correct' }
+    ];
+
+    function buildOMRMarkup(name, meta, scoreText, status, interactive) {
+      const watermark = status === 'flagged'
+        ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:28px;font-weight:800;letter-spacing:0.15em;color:rgba(184,94,0,0.14);transform:rotate(-18deg);">NEEDS REVIEW</div>`
+        : '';
+
+      const rows = sampleItems.map((item, idx) => {
+        const isFlag = item.state === 'blank' || item.state === 'multi';
+        const bubbles = ['A','B','C','D'].map((ch) => {
+          let cls = 'omr-b';
+          if (item.state === 'correct' && ch === item.key) cls += ' mark-correct';
+          else if (item.state === 'wrong') {
+            if (item.student.includes(ch)) cls += ' mark-wrong';
+            if (ch === item.key) cls += ' mark-expected';
+          } else if (item.state === 'blank') {
+            if (ch === item.key) cls += ' mark-blank-expected';
+          } else if (item.state === 'multi') {
+            if (item.student.includes(ch)) cls += ' mark-amber';
+            if (ch === item.key && !item.student.includes(ch)) cls += ' mark-expected';
+          }
+          const clickAttr = interactive ? `onclick="overrideReviewBubble(${idx}, '${ch}')"` : '';
+          return `<span class="${cls}" ${clickAttr}>${ch}</span>`;
+        }).join('');
+
+        const tag = item.state === 'blank'
+          ? `<span style="font-size:9px;font-weight:700;color:var(--danger);margin-left:4px;">BLANK</span>`
+          : item.state === 'multi'
+          ? `<span style="font-size:9px;font-weight:700;color:var(--amber);margin-left:4px;">2+</span>`
+          : '';
+
+        return `<div class="omr-row ${isFlag ? 'flagged-row' : ''}">
+          <span style="font-weight:700;min-width:22px;">${item.q}.${tag}</span>
+          <div class="omr-bubbles">${bubbles}</div>
+        </div>`;
+      }).join('');
+
+      return `
+        <div class="omr-sheet">
+          ${watermark}
+          <div class="omr-banner">
+            <span>${name} · ${meta}</span>
+            <span class="score-hl">${scoreText}</span>
+          </div>
+          <div style="font-size:10px;color:var(--slate-light);margin-bottom:8px;">Showing items 1–10 preview (full warped sheet shows all active 1–60 items)</div>
+          <div class="omr-grid">${rows}</div>
+        </div>
+      `;
+    }
+
+    function renderReviewSheet() {
+      const correctCount = sampleItems.filter((i) => i.state === 'correct').length;
+      const est = 38 + correctCount;
+      const pct = ((est / 60) * 100).toFixed(1);
+      document.getElementById('review-live-score').textContent = `${est} / 60 (${pct}%)`;
+      document.getElementById('review-omr-sheet').innerHTML = buildOMRMarkup(
+        'Dela Cruz, Patricia Mae', '11 - EMERALD · Set C', `${est}/60 (${pct}%)`, 'flagged', true
+      );
+    }
+    renderReviewSheet();
+
+    function overrideReviewBubble(idx, choice) {
+      const item = sampleItems[idx];
+      item.student = [choice];
+      item.state = (choice === item.key) ? 'correct' : 'wrong';
+      renderReviewSheet();
+    }
+
+    function resolveReviewSheet() {
+      showToast('Sheet Resolved', 'Saved manual overrides, recalculated score, and moved to Results.');
+      setReviewMode('duplicate');
+    }
+
+    function setReviewMode(mode) {
+      document.querySelectorAll('[data-rev-mode]').forEach((b) => b.classList.toggle('active', b.dataset.revMode === mode));
+      document.getElementById('rev-panel-bubble').style.display = mode === 'bubble' ? 'grid' : 'none';
+      document.getElementById('rev-panel-duplicate').style.display = mode === 'duplicate' ? 'flex' : 'none';
+      document.getElementById('rev-panel-rejected').style.display = mode === 'rejected' ? 'block' : 'none';
+    }
+
+    // ============================================================
+    // Modals, Drawer, Exports & Storage Demo Interactions
+    // ============================================================
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function openMarkedDrawer(name, section, set, score, status) {
+      document.getElementById('drawer-student-name').textContent = name;
+      document.getElementById('drawer-student-meta').textContent = `${section} · ${set} · ${score}`;
+      document.getElementById('drawer-omr-container').innerHTML = buildOMRMarkup(name, `${section} · ${set}`, score, status, false);
+      openModal('drawer-marked');
+    }
+
+    let toastTimer;
+    function showToast(title, body, progress) {
+      clearTimeout(toastTimer);
+      const t = document.getElementById('toast');
+      document.getElementById('toast-title').textContent = title;
+      document.getElementById('toast-body').textContent = body;
+      const barWrap = document.getElementById('toast-bar-wrap');
+      const bar = document.getElementById('toast-bar');
+      if (typeof progress === 'number') {
+        barWrap.style.display = 'block';
+        bar.style.width = progress + '%';
+      } else {
+        barWrap.style.display = 'none';
+      }
+      t.classList.add('show');
+      if (typeof progress !== 'number' || progress >= 100) {
+        toastTimer = setTimeout(() => t.classList.remove('show'), 3600);
+      }
+    }
+
+    function exportCSV() {
+      showToast('CSV Export Ready', 'Downloaded Q2-Chem-Midterm-Results.csv (UTF-8 BOM, Excel-ready).');
+    }
+
+    function exportPDF() {
+      let pct = 15;
+      showToast('Building Marked PDF locally…', 'Rendering page 7 / 48 in Web Worker…', pct);
+      const iv = setInterval(() => {
+        pct += 28;
+        if (pct >= 100) {
+          clearInterval(iv);
+          showToast('Marked PDF Ready!', 'Downloaded Q2-Chem-Midterm-Marked.pdf (48 pages · 9.4 MB).', 100);
+        } else {
+          const pg = Math.min(48, Math.round((pct / 100) * 48));
+          showToast('Building Marked PDF locally…', `Rendering page ${pg} / 48 in Web Worker…`, pct);
+        }
+      }, 420);
+    }
+
+    function simulateBatchScan() {
+      const label = document.getElementById('scan-progress-label');
+      let step = 0;
+      label.textContent = 'Scanning locally: 0 / 4…';
+      label.className = 'pill pill-amber';
+      const iv = setInterval(() => {
+        step++;
+        if (step < 4) {
+          label.textContent = `Scanning locally: ${step} / 4…`;
+        } else {
+          clearInterval(iv);
+          label.textContent = '4 / 4 processed · 8.6s';
+          label.className = 'pill pill-olive';
+          showToast('Batch Complete', '1 OK · 2 Flagged · 1 Rejected (all warped JPEGs synced).');
+        }
+      }, 450);
+    }
+
+    function clearExamPhotos(btn, mb) {
+      btn.disabled = true;
+      btn.textContent = 'Cleared';
+      storageMB = Math.max(0, storageMB - mb);
+      const pct = Math.max(1, Math.round((storageMB / 1024) * 100));
+      document.getElementById('storage-pill').textContent = `${storageMB} MB / 1,024 MB`;
+      document.getElementById('storage-meter-bar').style.width = pct + '%';
+      document.getElementById('home-storage-label').textContent = `${storageMB} MB of 1 GB · 30-day TTL`;
+      document.getElementById('home-storage-bar').style.width = Math.max(2, pct * 2) + '%';
+      showToast('Photos Cleared', `Freed ${mb} MB from Supabase Storage. Scores & CSV remain intact.`);
+    }
+  </script>
+</body>
+</html>
