@@ -2,6 +2,8 @@
 node_modules/
 dist/
 dist-ssr/
+coverage/
+*.tsbuildinfo
 *.local
 
 # Environment & secrets (never commit; commit .env.example only)
