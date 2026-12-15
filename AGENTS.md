@@ -6,7 +6,7 @@
 ## Git & PR Workflow
 - **Remote push authorization:** Never run `git push` without explicit user permission. Stage and commit locally only until the user verifies and approves pushing.
 - **Branch & PR target:** Default feature/fix PR target is `develop`. Releases promote `develop` → `main` via PR on GitHub. Never merge feature branches directly into local `main` or `develop` unless explicitly instructed.
-- **Branch before editing:** Switch to a `<type>/<slug>` branch (e.g. `feature/p0-1-bootstrap`, `fix/...`) before editing tracked files.
+- **Branch before editing:** Request branch approval and switch to `<type>/<slug>` (e.g. `feature/p1-1-supabase-schema`, `fix/...`) before editing tracked files or spawning `@requirements-engineer` / `@task-logger` (which write `tasks/pending/` and `tasks/TASK-*.md`).
 - **Scope isolation:** Stage only files belonging to the active task. Never run `git checkout -- <file>`, `git restore`, or `git clean` on files you did not modify in the current session.
 - **PR creation & merge:** Always assign PRs with `--assignee James2898` and merge using merge commits (`--merge`), never squash (`--squash`).
 - **PR descriptions (`gh` CLI):** Prefer `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>` over `gh pr edit` (avoids deprecated GraphQL `projectCards` errors). Include a Mermaid `Before vs. After` diagram and per-case unit + live verification evidence tables.
