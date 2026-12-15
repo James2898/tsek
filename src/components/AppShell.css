@@ -1,0 +1,343 @@
+/* ============================================================
+   AppShell — Slim Left Icon Rail (Desktop) -> Bottom Pill Bar (Mobile)
+   Capability-gated by data-device-mode, never by viewport width.
+   ============================================================ */
+.app-shell {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: row;
+  padding: 22px 24px 24px 20px;
+  gap: 20px;
+}
+
+.app-shell__rail {
+  position: relative;
+  z-index: 30;
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+
+.app-shell__rail-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+}
+
+.app-shell__brand-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: none;
+  background: var(--olive);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(88, 119, 30, 0.28);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease, transform 0.15s ease;
+}
+
+.app-shell__brand-mark:hover {
+  background: var(--olive-dark);
+  transform: translateY(-1px);
+}
+
+.app-shell__rail-nav,
+.app-shell__rail-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+}
+
+.rail-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.52);
+  color: var(--slate-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
+}
+
+.rail-btn:hover {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--slate);
+  transform: translateY(-1px);
+  z-index: 1;
+}
+
+.rail-btn:focus-visible {
+  z-index: 1;
+}
+
+.rail-btn--active {
+  background: #ffffff;
+  color: var(--olive);
+  border-color: #ffffff;
+  box-shadow: 0 8px 20px rgba(27, 54, 68, 0.1);
+}
+
+.rail-btn--danger:hover {
+  color: var(--danger);
+  background: #ffffff;
+}
+
+.app-shell--desktop .rail-btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 54px;
+  background: var(--slate);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-4px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 40;
+}
+
+.app-shell--desktop .rail-btn:hover::after,
+.app-shell--desktop .rail-btn:focus-visible::after {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.app-shell__main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.app-shell__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.app-shell__title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.app-shell__topbar-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--slate-muted);
+  margin-top: 4px;
+}
+
+.app-shell__topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.app-shell__content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-banner__icon {
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   Mobile Read-Only Layout (Capability-gated, NOT @media width)
+   ============================================================ */
+.app-shell--mobile-readonly {
+  flex-direction: column;
+  padding: 16px;
+  gap: 14px;
+}
+
+.app-shell--mobile-readonly .app-shell__main {
+  order: 1;
+}
+
+.app-shell--mobile-readonly .app-shell__rail {
+  order: 2;
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 6px 10px;
+  box-shadow: var(--glass-shadow);
+  position: sticky;
+  bottom: 12px;
+  z-index: 30;
+}
+
+.app-shell--mobile-readonly .app-shell__rail-top,
+.app-shell--mobile-readonly .app-shell__rail-nav,
+.app-shell--mobile-readonly .app-shell__rail-bottom {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.app-shell--mobile-readonly .app-shell__brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+.app-shell--mobile-readonly .rail-btn {
+  width: 38px;
+  height: 38px;
+}
+
+.app-shell--mobile-readonly .app-shell__title {
+  font-size: 20px;
+}
+
+/* ============================================================
+   Workspace Placeholder Cards
+   ============================================================ */
+.workspace-quickstart {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workspace-quickstart__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.workspace-quickstart__lead {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.workspace-quickstart__icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, var(--olive) 0%, #6f9329 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 18px rgba(88, 119, 30, 0.24);
+  flex-shrink: 0;
+}
+
+.workspace-quickstart__title {
+  margin: 0 0 2px;
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.workspace-quickstart__sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--slate-muted);
+}
+
+.workspace-quickstart__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.workspace-drop-strip {
+  border: 1.5px dashed rgba(88, 119, 30, 0.36);
+  background: rgba(255, 255, 255, 0.54);
+  border-radius: 15px;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.workspace-drop-strip__formats {
+  font-size: 11.5px;
+  color: var(--slate-light);
+}
+
+.workspace-card {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.workspace-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.workspace-card__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.workspace-card__copy {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--slate-muted);
+  line-height: 1.55;
+}
+
+.workspace-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

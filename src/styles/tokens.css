@@ -1,0 +1,284 @@
+/* ============================================================
+   Tsek Grade — Option 3 (Sand & Amber) Frosted Design System
+   ============================================================ */
+:root {
+  --olive: #58771e;
+  --olive-dark: #476117;
+  --olive-soft: rgba(88, 119, 30, 0.13);
+  --slate: #1b3644;
+  --slate-muted: #526773;
+  --slate-light: #7c8f99;
+  --sand: #ebd999;
+  --sand-soft: rgba(235, 217, 153, 0.36);
+  --amber: #b85e00;
+  --amber-soft: rgba(184, 94, 0, 0.13);
+  --danger: #c0392b;
+  --danger-soft: rgba(192, 57, 43, 0.12);
+
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-strong: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.88);
+  --glass-shadow: 0 12px 34px rgba(27, 54, 68, 0.06);
+  --pill-shadow: 0 6px 18px rgba(27, 54, 68, 0.07);
+  --divider: rgba(27, 54, 68, 0.08);
+  --table-head-bg: rgba(27, 54, 68, 0.045);
+
+  --canvas-bg:
+    radial-gradient(
+      ellipse 85% 62% at 16% 105%,
+      rgba(235, 217, 153, 0.58) 0%,
+      transparent 65%
+    ),
+    radial-gradient(
+      ellipse 80% 60% at 88% 106%,
+      rgba(184, 94, 0, 0.22) 0%,
+      transparent 64%
+    ),
+    radial-gradient(
+      ellipse 65% 48% at 52% 100%,
+      rgba(235, 217, 153, 0.34) 0%,
+      transparent 68%
+    ),
+    linear-gradient(180deg, #fcfaf4 0%, #f7f3e7 50%, #efe4cc 100%);
+
+  --font-sans:
+    "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* SEED-006: Use overflow-x: clip without overscroll-behavior: none */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  overflow-x: clip;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--slate);
+  background: var(--canvas-bg);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--olive);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   Shared Frosted Primitives
+   ============================================================ */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  box-shadow: var(--glass-shadow);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 9px 16px;
+  border: none;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease,
+    opacity 0.2s ease;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.btn-primary {
+  background: var(--olive);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(88, 119, 30, 0.26);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--olive-dark);
+}
+
+.btn-white {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--slate);
+  border: 1px solid rgba(27, 54, 68, 0.09);
+  box-shadow: var(--pill-shadow);
+}
+
+.btn-white:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.btn-amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid rgba(184, 94, 0, 0.22);
+}
+
+.btn-amber:hover:not(:disabled) {
+  background: rgba(184, 94, 0, 0.2);
+}
+
+.btn-danger-soft {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid rgba(192, 57, 43, 0.2);
+}
+
+.btn-danger-soft:hover:not(:disabled) {
+  background: rgba(192, 57, 43, 0.2);
+}
+
+.btn-icon-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--slate);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  box-shadow: 0 4px 14px rgba(27, 54, 68, 0.05);
+  transition:
+    background 0.18s ease,
+    transform 0.15s ease;
+}
+
+.btn-icon-circle:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.badge-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+  border: 1.5px solid #ffffff;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.pill-olive {
+  background: var(--olive-soft);
+  color: var(--olive);
+}
+
+.pill-amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.pill-sand {
+  background: var(--sand-soft);
+  color: #6b5208;
+}
+
+.pill-slate {
+  background: rgba(27, 54, 68, 0.08);
+  color: var(--slate-muted);
+}
+
+.pill-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.alert-amber {
+  background: rgba(235, 217, 153, 0.42);
+  border: 1px solid rgba(184, 94, 0, 0.25);
+  color: var(--slate);
+}
+
+.alert-olive {
+  background: rgba(88, 119, 30, 0.1);
+  border: 1px solid rgba(88, 119, 30, 0.24);
+  color: var(--slate);
+}
+
+.mobile-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(235, 217, 153, 0.42);
+  border: 1px solid rgba(184, 94, 0, 0.22);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--slate);
+  line-height: 1.4;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--olive);
+  display: inline-block;
+  flex-shrink: 0;
+}
