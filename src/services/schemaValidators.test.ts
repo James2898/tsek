@@ -345,6 +345,40 @@ describe("validateSubmissionInput", () => {
       );
     }
   });
+
+  it("rejects sparse arrays in answers/flags and non-plain objects (Date/Map/Set) in JSON fields", () => {
+    const sparseSixty = new Array<string>(60);
+    sparseSixty[0] = "A";
+    const sparseFlags = new Array<string>(2);
+    sparseFlags[0] = "BLANK";
+
+    const res = validateSubmissionInput({
+      exam_id: SAMPLE_EXAM_ID,
+      answers: sparseSixty,
+      flags: sparseFlags,
+      per_bubble_confidence: new Map([["1", 0.9]]),
+      status: "ok",
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.issues.some((i) => i.field.startsWith("answers["))).toBe(true);
+      expect(res.issues.some((i) => i.field === "flags")).toBe(true);
+      expect(res.issues.some((i) => i.field === "per_bubble_confidence")).toBe(true);
+    }
+
+    const dateRoot = validateSubmissionInput(new Date());
+    expect(dateRoot.ok).toBe(false);
+
+    const sparseKeyAnswers = new Array<string>(3);
+    sparseKeyAnswers[0] = "A";
+    const keyRes = validateAnswerKeyInput({
+      exam_id: SAMPLE_EXAM_ID,
+      set: "A",
+      answers: sparseKeyAnswers,
+    });
+    expect(keyRes.ok).toBe(false);
+  });
 });
 
 describe("database.types — row type alignment", () => {

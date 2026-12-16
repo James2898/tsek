@@ -62,7 +62,11 @@ export function isSubmissionStatus(value: unknown): value is SubmissionStatus {
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function readProp(record: Record<string, unknown>, key: string): unknown {
@@ -81,14 +85,23 @@ function isJsonValue(value: unknown): value is Json {
     return Number.isFinite(value);
   }
   if (Array.isArray(value)) {
-    return value.every((item) => isJsonValue(item));
+    for (let i = 0; i < value.length; i += 1) {
+      if (!Object.hasOwn(value, i) || !isJsonValue(value[i])) {
+        return false;
+      }
+    }
+    return true;
   }
-  if (typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    return Object.keys(obj).every((k) => {
-      const prop = obj[k];
-      return prop === undefined || isJsonValue(prop);
-    });
+  if (isPlainRecord(value)) {
+    const keys = Object.keys(value);
+    for (let i = 0; i < keys.length; i += 1) {
+      const k = keys[i]!;
+      const prop = readProp(value, k);
+      if (prop !== undefined && !isJsonValue(prop)) {
+        return false;
+      }
+    }
+    return true;
   }
   return false;
 }
@@ -346,7 +359,8 @@ export function validateAnswerKeyInput(
       });
     }
 
-    rawAnswers.forEach((item, index) => {
+    for (let index = 0; index < rawAnswers.length; index += 1) {
+      const item: unknown = Object.hasOwn(rawAnswers, index) ? rawAnswers[index] : undefined;
       if (!isAnswerChoice(item)) {
         issues.push({
           field: `answers[${index}]`,
@@ -356,7 +370,7 @@ export function validateAnswerKeyInput(
       } else {
         validatedAnswers.push(item);
       }
-    });
+    }
 
     if (options?.expectedItemCount !== undefined) {
       const expected = options.expectedItemCount;
@@ -460,7 +474,8 @@ export function validateSubmissionInput(input: unknown): ValidationResult<Submis
       });
     }
 
-    rawAnswers.forEach((item, index) => {
+    for (let index = 0; index < rawAnswers.length; index += 1) {
+      const item: unknown = Object.hasOwn(rawAnswers, index) ? rawAnswers[index] : undefined;
       if (typeof item !== "string") {
         issues.push({
           field: `answers[${index}]`,
@@ -470,7 +485,7 @@ export function validateSubmissionInput(input: unknown): ValidationResult<Submis
       } else {
         validatedAnswers.push(item);
       }
-    });
+    }
   }
 
   const rawConfidence = readProp(input, "per_bubble_confidence");
@@ -544,14 +559,23 @@ export function validateSubmissionInput(input: unknown): ValidationResult<Submis
   const rawFlags = readProp(input, "flags");
   let flags: string[] = [];
   if (rawFlags !== undefined) {
-    if (!Array.isArray(rawFlags) || !rawFlags.every((f) => typeof f === "string")) {
+    let flagsValid = Array.isArray(rawFlags);
+    if (flagsValid && Array.isArray(rawFlags)) {
+      for (let i = 0; i < rawFlags.length; i += 1) {
+        if (!Object.hasOwn(rawFlags, i) || typeof rawFlags[i] !== "string") {
+          flagsValid = false;
+          break;
+        }
+      }
+    }
+    if (!flagsValid || !Array.isArray(rawFlags)) {
       issues.push({
         field: "flags",
         code: "INVALID_TYPE",
         message: "flags must be an array of strings.",
       });
     } else {
-      flags = [...rawFlags];
+      flags = [...(rawFlags as string[])];
     }
   }
 

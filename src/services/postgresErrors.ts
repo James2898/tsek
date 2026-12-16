@@ -101,8 +101,7 @@ function readStringProp(obj: Record<string, unknown>, key: string): string | nul
   return typeof val === "string" ? val : null;
 }
 
-function readStatusCode(obj: Record<string, unknown>): number | null {
-  const raw = getOwnProp(obj, "status") ?? getOwnProp(obj, "statusCode");
+function parseNumericStatus(raw: unknown): number | null {
   if (typeof raw === "number" && Number.isInteger(raw)) {
     return raw;
   }
@@ -110,6 +109,10 @@ function readStatusCode(obj: Record<string, unknown>): number | null {
     return Number(raw);
   }
   return null;
+}
+
+function readStatusCode(obj: Record<string, unknown>): number | null {
+  return parseNumericStatus(getOwnProp(obj, "status")) ?? parseNumericStatus(getOwnProp(obj, "statusCode"));
 }
 
 function extractSafeConstraint(obj: Record<string, unknown>): string | null {
@@ -173,7 +176,10 @@ export function toDomainDbError(error: unknown): DomainDbError {
     }
 
     if (isStorageError(record)) {
-      if (status === 401 || /invalid jwt|jwt expired/i.test(message)) {
+      // StorageApiError sets numeric `status` (often 400) alongside string `statusCode` ("401"/"403").
+      const innerStatusCode = parseNumericStatus(getOwnProp(record, "statusCode"));
+
+      if (status === 401 || innerStatusCode === 401 || /invalid jwt|jwt expired/i.test(message)) {
         return {
           code: "AUTH_REQUIRED",
           sqlState: null,
@@ -186,6 +192,7 @@ export function toDomainDbError(error: unknown): DomainDbError {
 
       if (
         status === 403 ||
+        innerStatusCode === 403 ||
         (status === 400 && /row-level security|security policy|forbidden/i.test(message))
       ) {
         return {

@@ -97,6 +97,24 @@ describe("postgresErrors — PostgREST & Storage auth mapping", () => {
     });
     expect(rls400.code).toBe("STORAGE_FORBIDDEN");
     expect(rls400.httpStatus).toBe(403);
+
+    const masked403 = toDomainDbError({
+      name: "StorageApiError",
+      status: 400,
+      statusCode: "403",
+      message: "Unauthorized",
+    });
+    expect(masked403.code).toBe("STORAGE_FORBIDDEN");
+    expect(masked403.httpStatus).toBe(403);
+
+    const masked401 = toDomainDbError({
+      name: "StorageApiError",
+      status: 400,
+      statusCode: "401",
+      message: "Unauthorized",
+    });
+    expect(masked401.code).toBe("AUTH_REQUIRED");
+    expect(masked401.httpStatus).toBe(401);
   });
 
   it("falls back to AUTH_REQUIRED / RLS_DENIED for generic HTTP 401 / 403", () => {
