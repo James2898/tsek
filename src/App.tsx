@@ -1,9 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { AuthGuard } from "@/components/AuthGuard";
+import { AuthProvider } from "@/components/AuthProvider";
 import { ScanFrameIcon } from "@/components/Icons";
+import { useAuth } from "@/hooks/useAuth";
 import { useDeviceMode } from "@/hooks/useDeviceMode";
 import { appReady } from "@/lib/appReady";
+import type { DeviceMode } from "@/lib/deviceMode";
 import type { NavItemId } from "@/lib/navigation";
+import {
+  getRoutePathForNav,
+  navigateTo,
+  parseLocationRoute,
+  readCurrentLocation,
+  subscribeNavigation,
+} from "@/lib/router";
+import type { AuthService } from "@/services/authService";
+import type { TypedSupabaseClient } from "@/services/supabaseClient";
+
+export interface AppProps {
+  readonly authService?: AuthService;
+  readonly client?: TypedSupabaseClient;
+}
 
 interface WorkspaceSectionContent {
   heading: string;
@@ -15,11 +33,11 @@ interface WorkspaceSectionContent {
 
 const DEFAULT_SECTION_CONTENT: WorkspaceSectionContent = Object.freeze({
   heading: "Exams Overview",
-  badge: "Phase 0 Shell",
+  badge: "Phase 1 Auth",
   badgeVariant: "pill-olive",
   description:
-    "Your exams dashboard shell is ready. Exams, answer keys, and grading metrics will populate once Supabase persistence is wired.",
-  phaseNote: "Connects in Phases 1–3",
+    "Your exams dashboard shell is ready. Exams, answer keys, and grading metrics will populate once Phases 2–3 persistence screens are wired.",
+  phaseNote: "Connects in Phases 2–3",
 });
 
 const WORKSPACE_SECTIONS_MAP = new Map<NavItemId, WorkspaceSectionContent>([
@@ -70,18 +88,34 @@ const WORKSPACE_SECTIONS_MAP = new Map<NavItemId, WorkspaceSectionContent>([
   ],
 ]);
 
-export function App() {
-  const { mode, isDesktop } = useDeviceMode();
-  const [activeNav, setActiveNav] = useState<NavItemId>("exams");
+function WorkspaceView({
+  mode,
+  isDesktop,
+}: {
+  readonly mode: DeviceMode;
+  readonly isDesktop: boolean;
+}) {
+  const { signOut, isSessionPaused } = useAuth();
+  const [location, setLocation] = useState(() => readCurrentLocation());
   const [statusHint, setStatusHint] = useState<string | null>(null);
 
+  useEffect(() => {
+    return subscribeNavigation(() => {
+      setLocation(readCurrentLocation());
+    });
+  }, []);
+
+  const parsedRoute = parseLocationRoute(location.pathname, location.search);
+  const routeNav: NavItemId =
+    parsedRoute.kind === "workspace" ? parsedRoute.navId : "exams";
   const effectiveNav: NavItemId =
-    !isDesktop && activeNav === "review" ? "exams" : activeNav;
+    !isDesktop && routeNav === "review" ? "exams" : routeNav;
   const activeSection =
     WORKSPACE_SECTIONS_MAP.get(effectiveNav) ?? DEFAULT_SECTION_CONTENT;
 
   const handleNavigate = (item: NavItemId) => {
-    setActiveNav(item);
+    const nextItem: NavItemId = !isDesktop && item === "review" ? "exams" : item;
+    navigateTo(getRoutePathForNav(nextItem));
     setStatusHint(null);
   };
 
@@ -97,17 +131,23 @@ export function App() {
           : "Read-only mobile workspace · 60-item ZipGrade layout"
       }
       pendingReviewCount={0}
-      onNewExam={() =>
+      onNewExam={() => {
+        if (isSessionPaused) {
+          return;
+        }
         setStatusHint(
           "Exam creation and Sets A–D answer key editing connect in Phase 3.",
-        )
-      }
-      onOpenReview={() => handleNavigate("review")}
-      onSignOut={() =>
-        setStatusHint(
-          "Teacher authentication and sign-out connect in Phase 1.",
-        )
-      }
+        );
+      }}
+      onOpenReview={() => {
+        if (isSessionPaused) {
+          return;
+        }
+        handleNavigate("review");
+      }}
+      onSignOut={() => {
+        void signOut();
+      }}
       ready={appReady}
     >
       {statusHint && (
@@ -148,6 +188,7 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-white btn-sm"
+                disabled={isSessionPaused}
                 onClick={() =>
                   setStatusHint(
                     "Marked PDF export connects in Phase 5 once scanned sheets exist.",
@@ -159,6 +200,7 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
+                disabled={isSessionPaused}
                 onClick={() =>
                   setStatusHint(
                     "Batch sheet upload connects in Phase 4 Web Worker OMR.",
@@ -198,5 +240,17 @@ export function App() {
         </div>
       </section>
     </AppShell>
+  );
+}
+
+export function App({ authService, client }: AppProps = {}) {
+  const { mode, isDesktop } = useDeviceMode();
+
+  return (
+    <AuthProvider authService={authService} client={client}>
+      <AuthGuard mode={mode}>
+        <WorkspaceView mode={mode} isDesktop={isDesktop} />
+      </AuthGuard>
+    </AuthProvider>
   );
 }

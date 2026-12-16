@@ -1,6 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import {
+  createMockAuthService,
+  createMockSession,
+} from "@/test/authTestHelpers";
 
 const MOBILE_BANNER_TEXT =
   "Read-only mobile view — switch to a desktop browser to scan sheets, edit keys, or export PDFs.";
@@ -45,7 +49,12 @@ describe("App", () => {
   const originalInnerWidth = window.innerWidth;
   const originalMatchMedia = window.matchMedia;
 
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/exams");
+  });
+
   afterEach(() => {
+    window.history.replaceState(null, "", "/");
     Object.defineProperty(navigator, "userAgent", {
       configurable: true,
       value: originalUserAgent,
@@ -62,7 +71,24 @@ describe("App", () => {
     });
   });
 
-  it("renders Tsek Grade heading, ready state, and desktop workspace controls at 768px split-screen", () => {
+  it("redirects unauthenticated visitors to /login without rendering workspace controls", async () => {
+    const harness = createMockAuthService({ initialSession: null });
+
+    render(<App authService={harness.service} />);
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/login");
+    });
+
+    expect(
+      screen.getByRole("heading", { name: /welcome back/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /exams overview/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders Tsek Grade heading, ready state, and desktop workspace controls at 768px split-screen when authenticated", async () => {
     stubEnvironment({
       userAgent:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
@@ -70,10 +96,14 @@ describe("App", () => {
       matchingQueries: ["(pointer: fine)", "(any-pointer: fine)"],
     });
 
-    render(<App />);
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+
+    render(<App authService={harness.service} />);
 
     expect(
-      screen.getByRole("heading", { name: /tsek grade/i }),
+      await screen.findByRole("heading", { name: /tsek grade/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveAttribute("data-ready", "true");
     expect(screen.queryByText(MOBILE_BANNER_TEXT)).not.toBeInTheDocument();
@@ -88,7 +118,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("locks mobile touch-only devices into read-only mode and hides batch scan / desktop actions", () => {
+  it("locks mobile touch-only devices into read-only mode and hides batch scan / desktop actions when authenticated", async () => {
     stubEnvironment({
       userAgent:
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
@@ -96,9 +126,13 @@ describe("App", () => {
       matchingQueries: ["(pointer: coarse)", "(hover: none)"],
     });
 
-    render(<App />);
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
 
-    expect(screen.getByText(MOBILE_BANNER_TEXT)).toBeInTheDocument();
+    render(<App authService={harness.service} />);
+
+    expect(await screen.findByText(MOBILE_BANNER_TEXT)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /\+ new exam/i }),
     ).not.toBeInTheDocument();
@@ -112,10 +146,11 @@ describe("App", () => {
       screen.getByRole("heading", { name: /exams overview/i }),
     ).toBeInTheDocument();
 
-    // Shared read-only view switching still works on mobile
+    // Shared read-only view switching still works on mobile and updates URL
     fireEvent.click(screen.getByRole("button", { name: /student roster/i }));
     expect(
       screen.getByRole("heading", { name: /student roster/i }),
     ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/students");
   });
 });
