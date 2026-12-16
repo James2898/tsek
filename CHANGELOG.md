@@ -4,6 +4,16 @@ All notable changes to **Tsek Grade** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-16
+
+### Added
+- **P1.1 Supabase Schema, RLS Policies & Storage Bucket** (`TASK-20261215-q20`)
+  - Added versioned Postgres migration `supabase/migrations/20261215234141_p1_1_core_schema_rls_storage.sql` creating `public.students`, `public.exams`, `public.answer_keys`, and `public.submissions` with UUID primary keys, `timestamptz` defaults, hardened `public.set_updated_at()` (`SET search_path = ''`, `pg_catalog.now()`) `BEFORE UPDATE` triggers, `CHECK` bounds (`layout='zg60'`, `item_count 1..60`, `set A..D`, `answer_keys.answers` 1-D `1..60` subset of `A..D`, `submissions.answers` 1-D length `60`, `score_raw 0..60`, `score_pct 0..100`, non-blank text checks), `UNIQUE` constraints (`students.qr_value`, `answer_keys (exam_id, "set")`), `ON DELETE RESTRICT` (`submissions.student_id`), `ON DELETE CASCADE` (`exam_id`), and 7 performance/partial indexes.
+  - Enabled RLS on all 4 core tables, revoked all `anon` table privileges, provisioned `TO authenticated` CRUD policies, and created the private `warped-sheets` Storage bucket (`public = false`, `2097152` byte limit, `image/jpeg` only) with `TO authenticated` `storage.objects` policies.
+  - Installed `@supabase/supabase-js@2.120.0` (0 audit vulnerabilities) and implemented zero-dependency client service modules in `src/services/`: typed `Database` schema map (`database.types.ts`), fail-fast Supabase client factory (`supabaseClient.ts` + `ImportMetaEnv` in `src/vite-env.d.ts`), prototype-safe entity validators (`schemaValidators.ts`), SQLSTATE (`23505`, `23503`, `23514`, `42501`) / PostgREST / Storage error mapper (`postgresErrors.ts`), and strict UTC `timestamptz` utilities (`timestamps.ts`).
+  - Added fail-first Vitest unit and live Supabase integration test suites (`src/services/*.test.ts`), `.env.example`, updated `docs/api-discovery.md` for Phase 1 `P1.1`, and marked `P1.1` complete in `docs/implementation-plan.md`.
+  - Affected files: `.env.example`, `CHANGELOG.md`, `docs/api-discovery.md`, `docs/implementation-plan.md`, `package.json`, `package-lock.json`, `src/services/database.types.ts`, `src/services/postgresErrors.ts`, `src/services/postgresErrors.test.ts`, `src/services/schemaValidators.ts`, `src/services/schemaValidators.test.ts`, `src/services/supabaseClient.ts`, `src/services/supabaseClient.test.ts`, `src/services/supabaseRls.integration.test.ts`, `src/services/supabaseStudentRestrict.integration.test.ts`, `src/services/timestamps.ts`, `src/services/timestamps.test.ts`, `src/vite-env.d.ts`, `supabase/migrations/20261215234141_p1_1_core_schema_rls_storage.sql`
+
 ## [Unreleased] — 2026-12-15
 
 ### Added
