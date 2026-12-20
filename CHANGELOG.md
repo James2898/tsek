@@ -4,6 +4,16 @@ All notable changes to **Tsek Grade** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — 2026-12-20
+
+### Added
+- **P2.1 Pure CSV Parser, Encoding Fallback & Dry-Run Diff Engine** (`TASK-20261220-yg8`)
+  - Implemented zero-dependency pure TypeScript roster CSV module (`src/domain/rosterCsv.ts`) with cross-realm UTF-8 BOM stripping and strict UTF-8 to Windows-1252 fallback (`decodeRosterCsvBytes`), preserving accented characters (`Peña` / `Ñ`) without mojibake.
+  - Added RFC 4180 state-machine CSV parsing (`parseRosterCsvText`, `parseRosterCsvBytes`) supporting quoted commas, doubled-quote escaping, embedded newlines, CRLF/LF/CR normalization, blank-row skipping with exact 1-based physical line tracking, malformed syntax and duplicate-header blocking, and a 5-row `previewRows` cap (`ROSTER_CSV_PREVIEW_LIMIT`).
+  - Added flexible teacher-confirmed column mapping (`RosterColumnMapping`, `RosterCsvPreset` ready for P6.1 locking), prototype-safe `Map`/`Set` lookups and `suggestRosterColumnMapping` alias detection (`SEED-008`), DB-mirrored row validation reusing `validateStudentInput` and `StudentRow`/`StudentInsert`/`StudentUpdate` types, strict duplicate `qr_value` blocking citing all conflicting line numbers, single-count multi-error rows, and immutable dry-run diff classification (`computeRosterDryRunDiff`, `dryRunRosterCsvImport`) preserving absent existing students.
+  - Added co-located fail-first Vitest suite (`src/domain/rosterCsv.test.ts`, 15/15 passing with fictional fixtures only) and marked `P2.1` complete in `docs/implementation-plan.md`.
+  - Affected files: `CHANGELOG.md`, `docs/implementation-plan.md`, `src/domain/rosterCsv.ts`, `src/domain/rosterCsv.test.ts`
+
 ## [Unreleased] — 2026-12-16
 
 ### Added

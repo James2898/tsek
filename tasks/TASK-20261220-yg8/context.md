@@ -1,0 +1,58 @@
+# Context Bundle — P2.1 Pure CSV Parser, Encoding Fallback & Dry-Run Diff Engine
+
+## Relevant Files
+| File | Why It's Relevant |
+|------|------------------|
+| `src/services/database.types.ts` | Defines `Database["public"]["Tables"]["students"]` and exports `StudentRow`, `StudentInsert`, `StudentUpdate` (note: no `Student` alias is exported). |
+| `src/services/schemaValidators.ts` | Exports `validateStudentInput`, `ValidationResult<T>`, `ValidationIssue`, and `ValidationIssueCode`; enforces trimmed, non-blank `name`, `section`, and `qr_value` matching Postgres `CHECK` constraints. |
+| `src/services/schemaValidators.test.ts` | Reference Vitest test file showing `@/` alias imports, prototype-key safety assertions (`"constructor"`, `"__proto__"`, `"toString"`), and `expectTypeOf` row-type checks. |
+| `supabase/migrations/20261215234141_p1_1_core_schema_rls_storage.sql` | Source of truth for `public.students` DDL: `btrim(...) > 0` `CHECK` constraints, exact case-sensitive `CONSTRAINT uq_students_qr_value UNIQUE (qr_value)`, and `ON DELETE RESTRICT` from `submissions`. |
+| `src/services/postgresErrors.ts` | Maps SQLSTATE `23505` (`uq_students_qr_value`), `23503`, and `23514` into `DomainDbError` for downstream P2.2 upsert error handling. |
+| `src/services/timestamps.ts` | Reference pure TypeScript utility module style (no React, strict type guards, explicit errors, zero external dependencies). |
+| `src/lib/deviceMode.ts` | Reference pure helper style (`readonly` fields, `Object.freeze`, `Object.hasOwn()`). |
+| `src/lib/deviceMode.test.ts` | Shows co-located `*.test.ts` unit test naming and placement convention. |
+| `src/lib/router.ts` | Reference `ReadonlyMap` lookup pattern for untrusted string keys. |
+| `package.json` | Defines `test` (`vitest run`), `typecheck`, `lint`, `build`; confirms zero CSV/validation dependencies installed (`@supabase/supabase-js`, `react`, `react-dom` only). |
+| `tsconfig.json` | Root project-references config delegating to `tsconfig.app.json` and `tsconfig.node.json`. |
+| `tsconfig.app.json` | Enforces `strict: true`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `isolatedModules`, `ES2022`, `DOM`, and `@/*` → `./src/*` alias. |
+| `vite.config.ts` | Configures `@` → `./src` alias and Vitest `environment: "jsdom"` with `setupFiles: ["./src/test/setup.ts"]`. |
+| `eslint.config.js` | Lints `src/**/*.{ts,tsx}` with `js.configs.recommended`, `tseslint.configs.recommended`, `react-hooks`, and `react-refresh` (`ecmaVersion: 2022`, `globals.browser`). |
+| `src/test/setup.ts` | Global Vitest setup (`@testing-library/jest-dom/vitest` + React `cleanup()`). |
+| `docs/implementation-plan.md` | Specifies P2.1 deliverable path `src/domain/rosterCsv.ts` (creates the new `src/domain/` folder, later shared by `scoring.ts` and `csvExport.ts`) and P2.2 consumer contract. |
+| `docs/workflow.md` | Defines §4A roster CSV import workflow and §5 edge cases (encoding fallback, duplicate `qr_value` line blocking, section transfers, absent students preserved). |
+| `docs/api-discovery.md` | Documents active `public.students` schema contract and zero-dependency validator convention (no `zod`). |
+| `AGENTS.md` | Repo guardrails: no absolute machine paths in tracked files, fictional test PII only, prototype-safe lookups, no new packages without approval, fail-first TDD. |
+
+Note: `docs/structure.md` and `docs/coding-guidelines.md` do not exist in this repository; orientation used top-level/`src/` listing and `AGENTS.md`. `src/domain/` does not exist yet and will be introduced by P2.1 (`src/domain/rosterCsv.ts` and co-located `src/domain/rosterCsv.test.ts`).
+
+## Reuse Candidates
+- `src/services/database.types.ts` (lines 187–189) — Reuse `StudentRow` (for existing roster entries passed into dry-run diff), `StudentInsert` (for validated insert payloads), and `StudentUpdate` (if representing updates). **Important naming note:** the prompt refers to `Student`, but the actual exported type name is `StudentRow` (verified by `expectTypeOf<StudentRow>()` in `src/services/schemaValidators.test.ts` line 386).
+- `src/services/schemaValidators.ts` (lines 17–34, 183–213) — Reuse `validateStudentInput({ name, section, qr_value })` directly on each mapped CSV row (and optionally reuse `ValidationIssue` / `ValidationIssueCode` types) so P2.1 and P2.2 share identical trimming and non-blank (`REQUIRED` / `BLANK` / `INVALID_TYPE`) validation matching Postgres `CHECK` constraints. Note: `validateStudentInput` expects keys `name`, `section`, `qr_value` on a plain object; `isPlainRecord`, `readProp`, and `validateRequiredNonBlankString` are module-private and not exported.
+- **Platform Web API (`TextDecoder`) — zero new dependencies** — Verified on Node `v22.23.5`: `new TextDecoder("utf-8", { fatal: true })` throws `TypeError` on invalid UTF-8 byte sequences (e.g., Windows-1252 `0xf1` in `Peña`), and `new TextDecoder("windows-1252")` decodes `0xf1` cleanly to `"ñ"` (no mojibake `PeÃ±a`). Matches the lean-change ladder and `docs/api-discovery.md` zero-extra-dependency convention. Also remember to verify `TextDecoder("windows-1252")` behavior inside Vitest's `jsdom` environment (configured in `vite.config.ts` line 13) when running RED/GREEN tests.
+- **Standard JS collections (`Map` / `Set`)** — Use `Map<string, ...>` for header-name → column-index mapping, `qr_value` → first-seen line numbers (for duplicate blocking), and `qr_value` → existing `StudentRow` lookup (for O(1) dry-run diffing). Avoids prototype-pollution collisions with CSV headers or QR strings like `constructor`, `__proto__`, or `toString`.
+- `src/services/postgresErrors.ts` (lines 26–35, 71–75) — Not called by pure P2.1, but already maps `uq_students_qr_value` (`23505`) and `students_*_not_blank` (`23514`) for P2.2 upsert integration.
+
+## Patterns to Follow
+- **Pure domain module layout & co-located tests:** Follow `src/lib/deviceMode.ts` + `src/lib/deviceMode.test.ts` and `src/services/schemaValidators.ts` + `src/services/schemaValidators.test.ts` — place pure domain logic in `src/domain/rosterCsv.ts` with co-located unit tests in `src/domain/rosterCsv.test.ts`, using `@/` path aliases (`@/services/database.types`, `@/services/schemaValidators`).
+- **Prototype-safe dynamic lookups:** See `src/lib/router.ts` lines 25–45 (`ReadonlyMap`) and `src/services/schemaValidators.ts` lines 36–44, 72–74 (`ReadonlySet`, `Object.hasOwn()`). Never use `key in obj` or `obj[untrustedHeaderOrQr]`.
+- **Consistent `readonly` return contracts & discriminated results:** See `src/services/schemaValidators.ts` lines 26–34 (`readonly` fields on result/issue interfaces) and `src/lib/deviceMode.ts` lines 32–42 (`Object.freeze` / `as const`).
+- **Trim-before-compare alignment with DB:** `validateStudentInput` trims `name`, `section`, and `qr_value`, while Postgres `uq_students_qr_value` is exact/case-sensitive without auto-trimming (`btrim` is only inside the `CHECK`). Compare trimmed `qr_value`, `name`, and `section` consistently across duplicate detection and dry-run diffing so P2.2 upserts never hit unexpected `23505` conflicts or spurious updates.
+- **No external CSV/validation packages:** Keep `package.json` untouched; implement a small RFC 4180-compliant state-machine CSV parser (handling quoted commas like `"Santos, Alex Rivera"`, escaped `""`, CRLF/LF/CR newlines, UTF-8 BOM `\uFEFF` stripping, and accurate 1-based physical/logical line tracking even with blank lines or quoted fields) — note to keep physical vs data row numbering unambiguous (spec test 2 cites rows/lines 3 & 7).
+- **Testing conventions:** Use fictional placeholder names (e.g., `Peña, Mateo`, `Santos, Alex Rivera`) and dummy QR values; include prototype-key edge cases (`__proto__`, `constructor`, `toString`); run `npm test`, `npm run typecheck`, `npm run lint`, and `npm run build` as verification.
+
+## Anti-Patterns Flagged
+- `src/services/postgresErrors.ts` line 115: `readStatusCode()` checks `status` before `statusCode`, which masks inner `StorageApiError` `"401"`/`"403"` codes behind outer HTTP `400` (already logged in `MEMORY.md` `BUG-003`) — unrelated to pure P2.1, do not replicate when P2.2 or later phases inspect Storage errors.
+- **Type-name discrepancy (not a lint violation):** The task handoff cited `Student`, whereas `src/services/database.types.ts` line 187 exports `StudentRow` (alongside `StudentInsert` and `StudentUpdate`). Import `StudentRow`, do not create a duplicate `Student` interface.
+- **Unvalidated encoding/decoding assumption to avoid:** Do not blindly call `new TextDecoder("utf-8")` (non-fatal), because invalid Windows-1252 bytes silently become U+FFFD (replacement character) instead of triggering the Windows-1252 fallback. Always attempt `new TextDecoder("utf-8", { fatal: true })` first (and note BOM handling for UTF-8 BOM `\uFEFF` so the first header name is never polluted with `\uFEFF`).
+- **Silent overwrite on duplicate `qr_value` to avoid:** Do not store parsed rows directly in a `Map` keyed by `qr_value` (which silently drops earlier duplicates). Track all seen line numbers per `qr_value` and flag/block every duplicate occurrence citing exact line numbers (e.g., lines 3 and 7).
+
+## MEMORY.md Notes
+Read `MEMORY.md` (untracked local file at repo root). Every entry touching this feature category or downstream P2.2 integration:
+- **SEED-008 (`Prototype-Safe Map Lookups & Open Redirects`):** Using `key in obj` or `obj[untrustedKey]` matches inherited `Object.prototype` keys (`constructor`, `toString`, `__proto__`). **Prevention:** Use `Map` or `Object.create(null)` + `Object.hasOwn()` for CSV headers, QR values, and enum maps. *(Note: `BUG-004` supersedes SEED-008's redirect check only; it does not apply to CSV parsing.)*
+- **SEED-010 (`Postgres Constraints, Server Guards & timestamptz Parsing`):** Unhandled `UNIQUE` (`23505`) errors surfaced raw DB failures; client-only UI locks could be bypassed; splitting `timestamptz` caused timezone shifts. **Prevention:** Mirror Postgres `CHECK`/`UNIQUE`/`FK` constraints (`students_*_not_blank`, `uq_students_qr_value`) in client validation; handle `23505`, `23503`, `23514` explicitly in P2.2 persistence; parse `timestamptz` in UTC if ever touched.
+- **SEED-007 (`Queue Drain Re-entrancy & Parse Failure Safety`):** Falling back to `{}` on parse failure silently overwrote state. **Prevention:** Never silently swallow malformed input / decode failures into empty valid records; surface explicit structured errors.
+- **SEED-012 (`Public Repo Path Hygiene & Task Evidence Commits`):** Subagents previously wrote absolute `/home/...` paths into tracked `tasks/TASK-*.md` files. **Prevention:** Use repo-relative paths exclusively in all tracked docs, code, tests, and `tasks/` files.
+- **LESSON-001 (`Dependency & Dev-Server Security`):** Outdated starter deps carried advisories. **Prevention:** Add zero new packages for P2.1; if any dependency is ever added later, get user approval and run `npm ls` + `npm audit` immediately.
+- **SEED-001 (`Vite React Fast Refresh Exports` — downstream P2.2 note):** Keep runtime helpers/constants in `.ts` modules (`src/domain/rosterCsv.ts`), not `.tsx` component files, to satisfy `react-refresh/only-export-components`.
+- **SEED-003 (`Hoist Fallback Literals & Declaration Order` — downstream P2.2 note):** Hoist empty fallback collections (`EMPTY_*`) to module scope when wiring parsed CSV arrays into React hooks.
+- All other `MEMORY.md` entries (`SEED-002`, `SEED-004`, `SEED-005`, `SEED-006`, `SEED-009`, `BUG-001`, `BUG-002`, `BUG-003` [flagged above], `BUG-005`, `BUG-006`, `LESSON-002`–`LESSON-006`) do not directly affect pure `src/domain/rosterCsv.ts`.
