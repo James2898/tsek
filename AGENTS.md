@@ -10,6 +10,7 @@
 - **Scope isolation:** Stage only files belonging to the active task. Never run `git checkout -- <file>`, `git restore`, or `git clean` on files you did not modify in the current session.
 - **PR creation & merge:** Always assign PRs with `--assignee James2898` and merge using merge commits (`--merge`), never squash (`--squash`).
 - **PR descriptions (`gh` CLI):** Prefer `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>` over `gh pr edit` (avoids deprecated GraphQL `projectCards` errors). Include a Mermaid `Before vs. After` diagram and per-case unit + live verification evidence tables.
+- **Post-PR retro:** Immediately after creating a PR (before merging), offer or run `/retro` so session friction is captured while context is fresh.
 - **Worktree hygiene:** Run `git fetch origin --prune` before editing in a worktree, symlink `node_modules` from the primary repo root (`$(git rev-parse --git-common-dir | sed 's/\/\.git$//')/node_modules`), and check `git diff develop...<branch> --name-only` after worktree agents return.
 
 ## Public Repository & Privacy Hygiene
@@ -35,3 +36,4 @@
 - **Scoped resource cleanup:** Track Blob/Object URLs per invocation and revoke only that invocation's URLs; explicitly `.delete()` every OpenCV `cv.Mat` in `finally` blocks.
 - **Prototype-safe lookups:** Use `Map` or `Object.create(null)` + `Object.hasOwn()` for CSV headers, QR strings, and enum maps (never raw `key in obj` or `obj[untrustedKey]`).
 - **Supabase safety:** Mirror all UI locks/guards with Postgres RLS and `CHECK`/`FK` constraints; handle Postgres error codes (`23505`, `23503`, `23514`) explicitly; parse `timestamptz` in UTC.
+- **Database type exports:** `src/services/database.types.ts` exports `*Row`, `*Insert`, and `*Update` aliases (`StudentRow`, `ExamRow`, `AnswerKeyRow`, `SubmissionRow` — never bare `Student`/`Exam`); reuse them alongside `src/services/schemaValidators.ts` instead of redefining entity interfaces.
