@@ -8,7 +8,7 @@
 
 ## 1. How SDD + Fail-First TDD Maps to `@project-manager` Orchestration
 
-Each phase item (`P0.1` – `P6.2`) runs as a single `/project-manager` chain. No production code is written until both the **spec contract** and a **failing RED test** exist.
+Each phase item (`P0.1` – `P6.2`) keeps its own explicit Spec + Fail-First RED tests, and from **PR #6 onward** related sub-items are bundled into **browser-verifiable vertical-slice PRs** (see §4) so every PR lands an interactive UI flow that can be manually verified in the live browser — no logic-only PRs. No production code is written until both the **spec contract** and a **failing RED test** exist.
 
 ```mermaid
 flowchart TD
@@ -120,13 +120,25 @@ flowchart LR
 
 ---
 
-## 4. How to Execute Each Phase with `/project-manager`
+## 4. Vertical-Slice PR Bundles & How to Execute with `/project-manager`
 
-Run one phase item at a time by invoking `/project-manager` with an explicit citation so the PM inlines the exact spec and enforces the fail-first TDD gate:
+To avoid review overhead on logic-only PRs, remaining sub-items (`P2.2` – `P6.2`) are grouped into **browser-verifiable vertical-slice PRs**. Pure domain/worker sub-items (`P3.1`, `P4.1`, `P4.2`) still run full SDD + Fail-First TDD, but stay on the feature branch until their UI counterpart is wired and runnable. For large bundles (such as Phase 4), work may span 1–2 sessions on the **same feature branch**, opening **one PR** once the end-to-end UI flow is ready for manual verification.
+
+| PR Bundle | Included Items | Branch Name (Suggested) | Browser-Verifiable Deliverable |
+|---|---|---|---|
+| **PR #1 – #5** *(Done)* | `P0.1`, `P0.2`, `P1.1`, `P1.2`, `P2.1` | *(merged)* | Foundation, Sand/Amber Shell, Supabase Schema/RLS/Storage, Auth/Login, Pure CSV Engine |
+| **PR #6** | **`P2.2`** *(completes Phase 2)* | `feature/p2-2-student-roster-ui` | `/students` roster table, `CsvImportModal` (5-row preview, mapping, duplicate-line block), `+ Add Student`, mobile read-only |
+| **PR #7** | **`P3.1` + `P3.2`** *(Phase 3)* | `feature/p3-exams-keys-scoring` | Pure scoring/flagging/rescore engine (`src/domain/scoring.ts`) + `/exams`, `/exams/new`, `/exams/:id/keys` (`item_count` 1–60, Sets A–D, live auto-rescore) |
+| **PR #8** | **`P4.1` + `P4.2` + `P4.3`** *(Phase 4)* | `feature/p4-omr-worker-scan` | Web Worker OMR (`opencv.js`, `zxing-wasm`, HEIC, `zg60.json`) + `/exams/:id?tab=scan` live batch upload & per-sheet Supabase persistence |
+| **PR #9** | **`P5.1` + `P5.2`** *(Phase 5 — Review)* | `feature/p5-overlays-review-queue` | `/exams/:id` Results + `MarkedSheetDrawer` live overlays + `?tab=review` bubble overrides & side-by-side Duplicate Resolver |
+| **PR #10** | **`P5.3`** *(Phase 5 — Export & TTL)* | `feature/p5-3-exports-storage-ttl` | UTF-8-BOM CSV export, Web Worker compiled Marked PDF, `/settings` 1 GB meter, 30-day TTL & manual Clear Photos |
+| **PR #11** | **`P6.1` + `P6.2`** *(Phase 6 — Launch)* | `feature/p6-calibration-launch` | Real-photo calibration benchmark *(blocked on P1/P2/P4)* + mobile read-only E2E & deployment config |
+
+Invoke `/project-manager` with an explicit citation to the active PR bundle and sub-item(s) so the PM inlines the exact specs and enforces the fail-first TDD gate:
 
 ```text
-/project-manager Implement P0.1 from docs/implementation-plan.md §P0.1 (Repo Bootstrap & TDD Harness).
+/project-manager Implement P3.1 + P3.2 from docs/implementation-plan.md (PR #7 vertical slice: Pure Scoring Engine + Exams Dashboard & Answer Key Editor).
 Enforce strict SDD + Fail-First TDD: write failing RED tests first, record RED output, then implement minimally to GREEN.
 ```
 
-Then proceed sequentially: `P0.1` → `P0.2` → `P1.1` → `P1.2` → `P2.1` → `P2.2` → `P3.1` → `P3.2` → `P4.1` → `P4.2` → `P4.3` → `P5.1` → `P5.2` → `P5.3` → *(once teacher provides P1/P2/P4)* → `P6.1` → `P6.2`.
+Execution order: **PR #6 (`P2.2`)** → **PR #7 (`P3.1 + P3.2`)** → **PR #8 (`P4.1 + P4.2 + P4.3`)** → **PR #9 (`P5.1 + P5.2`)** → **PR #10 (`P5.3`)** → *(once teacher provides P1/P2/P4)* → **PR #11 (`P6.1 + P6.2`)**.
