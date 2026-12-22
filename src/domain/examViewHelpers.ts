@@ -21,13 +21,19 @@ export const EMPTY_SUBMISSIONS: readonly SubmissionRow[] = [];
 export const EXAM_SETS: readonly ExamSet[] = ["A", "B", "C", "D"];
 export const ANSWER_CHOICES: readonly AnswerChoice[] = ["A", "B", "C", "D"];
 
-// Fallback hints for Phase 4 / Phase 5 disabled controls (incorporating AM-2)
+// Fallback hints for Phase 4 / Phase 5 disabled controls
 export const PHASE_HINTS = {
   SCAN_UPLOAD: "Sheet scanning & upload available in Phase 4.",
+  RESULTS_VIEW: "Results & sheet overlays available in Phase 5.",
   REVIEW_QUEUE: "Review Queue available in Phase 5.",
   CSV_EXPORT: "CSV export available in Phase 5.",
   PDF_EXPORT: "PDF export available in Phase 5.",
   PHOTO_CLEANUP: "Photo cleanup available in Phase 5.",
+  SCAN_DESKTOP_ONLY:
+    "Switch to a desktop browser to scan sheets or export PDFs.",
+  SCAN_SUPABASE_UNCONFIGURED:
+    "Configure Supabase environment variables to enable sheet scanning and uploads.",
+  SCAN_NO_EXAMS: "Create an exam first to scan sheets.",
 } as const;
 
 export type ExamDashboardFilter = "all" | "needs_review" | "no_keys";
