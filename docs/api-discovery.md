@@ -1,20 +1,20 @@
 # Tsek Grade — API & Integration Discovery
 
-> **Phase 1 Update (`P1.2`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
+> **Phase 2 Update (`P2.2`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
 > Updated at the start of each Tier 2 phase before `@integration-contract` generates endpoint contracts.
 
 ---
 
-## 1. Current Status (Phase 1 — `P1.1` Active + `P1.2` Target Contract)
+## 1. Current Status (Phase 2 — `P1.1` + `P1.2` Active, `P2.2` Target Contract)
 
 - **Backend-as-a-Service:** Supabase Free (PostgREST Data API + Postgres 17 + RLS + Private Storage + GoTrue Email/Password Auth).
 - **Client SDK & Environment Contract:**
   - Package: `@supabase/supabase-js` (`2.120.0`, explicitly user-approved in `P1.1`; zero-dependency TypeScript validators — no `zod`; native History API routing — no router package).
   - Client env vars (declared in `src/vite-env.d.ts`, templated in `.env.example`, secrets kept in gitignored `.env.local`):
     - `VITE_SUPABASE_URL`
-    - `VITE_SUPABASE_ANON_KEY` (publishable/anon key only — NEVER `service_role`).
-  - Active `P1.1` client service modules: `src/services/supabaseClient.ts`, `src/services/schemaValidators.ts`, `src/services/postgresErrors.ts`, `src/services/timestamps.ts`, `src/services/database.types.ts`.
-- **Supabase Auth & Session Lifecycle (`P1.2` Target Contract):**
+    - `VITE_SUPABASE_PUBLISHABLE_KEY` (publishable key only — NEVER `service_role`).
+  - Active `P1.1` + `P1.2` client service modules: `src/services/supabaseClient.ts`, `src/services/schemaValidators.ts`, `src/services/postgresErrors.ts`, `src/services/timestamps.ts`, `src/services/database.types.ts`, `src/services/authErrors.ts`, `src/services/authService.ts`.
+- **Supabase Auth & Session Lifecycle (`P1.2` ACTIVE):**
   - **Auth mode:** Single seeded teacher Email/Password account (Supabase Dashboard: **User Signups** disabled; no public signup, no OAuth, no password-reset email flow in v1).
   - **SDK Auth Operations (`@supabase/supabase-js` GoTrue client):**
     - `supabase.auth.getSession()` — initial session hydration on boot (`checking` gate before mounting protected views).
@@ -45,6 +45,19 @@
     - `42501` → `RLS_DENIED` (unauthenticated/unauthorized `anon` access)
   - UTC `timestamptz` contract: all timestamps (`created_at`, `updated_at`, `photos_cleared_at`, `exif_captured_at`) parsed, formatted, and compared strictly in UTC (never local timezone shifts).
 
+- **Student Roster Client Service (`P2.2` Target Contract — `src/services/studentsService.ts`):**
+  - DI factory pattern matching `authService.ts` (`createStudentsService(deps?: { client?: TypedSupabaseClient })`) returning typed `{ ok: true, data } | { ok: false, error }` results.
+  - Operations over `public.students` (table + RLS + indexes + `set_updated_at` trigger already `ACTIVE` from `P1.1`; zero new SQL migrations):
+    - **List students:** `supabase.from("students").select("id, name, section, qr_value, created_at, updated_at").order("section", { ascending: true }).order("name", { ascending: true })` → `StudentRow[]`.
+    - **Create single student (`+ Add Student`):** Validate via `validateStudentInput()`, then `supabase.from("students").insert(payload).select("id, name, section, qr_value, created_at, updated_at").single()` → `StudentRow`.
+    - **Apply CSV dry-run diff (`CsvImportModal`):** Non-destructive only (NEVER calls `.delete()` on `students`). Executes `toUpdate` rows via `.update(entry.update).eq("id", entry.studentId).select(...).single()` (handles untrimmed legacy DB rows safely), and executes `toInsert` rows via `.insert(...)` with explicit `23505`/`23514`/`42501` handling and per-entry partial-failure reporting.
+  - **PostgREST Error & Auth Escalation Boundary:**
+    - Merge PostgREST response HTTP `status` onto the error payload before classifying (`toDomainDbError()` / `isPausedOrUnreachableError()`).
+    - `401` / `PGRST301..303` → signal `useAuth().reportAuthError()` to trigger `SessionExpiredModal` without unmounting workspace.
+    - `502`/`503`/`504` / network / fetch / abort errors → detect via `isPausedOrUnreachableError()` and trigger paused-DB recovery (`PAUSED_DB_USER_MESSAGE`).
+    - `403` / `42501` → map via `toDomainDbError()` to `RLS_DENIED` (do NOT route through `classifyAuthError()`, which maps HTTP `403` to `INVALID_CREDENTIALS`).
+    - `23505` (`uq_students_qr_value`) → `UNIQUE_VIOLATION`; `23514` (`students_*_not_blank`) → `CHECK_VIOLATION`.
+
 ---
 
 ## 2. Planned Phase 1–5 Integration Boundaries
@@ -55,7 +68,8 @@ Derived from [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md) §6–§7 and [docs/i
 |---|---|---|---|---|
 | **Supabase Postgres + RLS** (`students`, `exams`, `answer_keys`, `submissions`) | Phase 1 (`P1.1`) | `supabase/migrations/` + `src/services/` + Postgres RLS / `CHECK` / `FK` | `ACTIVE` | Live via PR #3 (`2b68451`). Anon role receives 0 rows and `401/403` (`42501`); explicit handling for `23505`, `23503`, `23514`, `42501`; UTC `timestamptz`. |
 | **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.3` TTL) | `supabase/migrations/` + `src/services/` + Storage RLS | `ACTIVE (Bucket/RLS)` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); upload/signed-URL flows in `P4.3`; 30-day TTL in `P5.3`. |
-| **Supabase Auth** (Email/Password single teacher session, JWT refresh, paused-DB detection) | Phase 1 (`P1.2`) | `src/services/` + `@supabase/supabase-js` | `IN_PROGRESS (P1.2)` | No public signup or password-reset flow in v1; single seeded teacher account; `/login`, `AuthGuard`, paused-DB banner, and inline re-login modal in `P1.2`. |
+| **Supabase Auth** (Email/Password single teacher session, JWT refresh, paused-DB detection) | Phase 1 (`P1.2`) | `src/services/authService.ts` + `src/components/AuthProvider.tsx` + `@supabase/supabase-js` | `ACTIVE` | Live via PR #4 (`448c982`). Single seeded teacher account; `/login`, `AuthGuard`, paused-DB banner, and inline `SessionExpiredModal`. |
+| **Student Roster Client Service (`public.students`)** (list, single insert, non-destructive CSV diff upsert) | Phase 2 (`P2.2`) | `src/services/studentsService.ts` + `src/domain/rosterCsv.ts` | `IN_PROGRESS (P2.2)` | Reuses `P1.1` `public.students` table/RLS and `P2.1` pure CSV engine (`src/domain/rosterCsv.ts`); updates by `entry.studentId`; zero deletes. |
 | **Client-Side Web Worker OMR Engine** (`opencv.js` WASM, `zxing-wasm`, JS HEIC decoder, `layouts/zg60.json`) | Phase 4 (`P4.1`, `P4.2`) | `src/workers/omr.worker.ts` + `src/services/scannerClient.ts` | `PENDING` | Desktop browsers only (`!isMobileDevice`); per-sheet processing with `cv.Mat.delete()` cleanup. |
 | **Client-Side Web Worker PDF Compiler** (`pdf-lib` on-demand marked sheet compilation) | Phase 5 (`P5.3`) | `src/workers/pdf.worker.ts` + `src/services/` | `PENDING` | Desktop browsers only; disabled with tooltip after manual Clear Photos or 30-day TTL. |
 

@@ -21,9 +21,9 @@ describe("supabaseClient — fail-fast env resolution", () => {
 
     expect(caught).toBeInstanceOf(SupabaseConfigError);
     const err = caught as SupabaseConfigError;
-    expect(err.missingVars).toEqual(["VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"]);
+    expect(err.missingVars).toEqual(["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"]);
     expect(err.message).toContain("VITE_SUPABASE_URL");
-    expect(err.message).toContain("VITE_SUPABASE_ANON_KEY");
+    expect(err.message).toContain("VITE_SUPABASE_PUBLISHABLE_KEY");
   });
 
   it("throws SupabaseConfigError on blank whitespace values without leaking secret keys", () => {
@@ -32,7 +32,7 @@ describe("supabaseClient — fail-fast env resolution", () => {
     try {
       resolveSupabaseConfig({
         VITE_SUPABASE_URL: "   ",
-        VITE_SUPABASE_ANON_KEY: secretKey,
+        VITE_SUPABASE_PUBLISHABLE_KEY: secretKey,
       });
     } catch (error) {
       caught = error;
@@ -49,7 +49,7 @@ describe("supabaseClient — fail-fast env resolution", () => {
       expect(() =>
         resolveSupabaseConfig({
           VITE_SUPABASE_URL: badUrl,
-          VITE_SUPABASE_ANON_KEY: "dummy-anon-key",
+          VITE_SUPABASE_PUBLISHABLE_KEY: "dummy-anon-key",
         }),
       ).toThrow(SupabaseConfigError);
     }
@@ -58,7 +58,7 @@ describe("supabaseClient — fail-fast env resolution", () => {
   it("resolves valid config and instantiates a typed SupabaseClient", () => {
     const config = resolveSupabaseConfig({
       VITE_SUPABASE_URL: "  https://example.supabase.co  ",
-      VITE_SUPABASE_ANON_KEY: "  dummy-anon-key  ",
+      VITE_SUPABASE_PUBLISHABLE_KEY: "  dummy-anon-key  ",
     });
 
     expect(config).toEqual({
@@ -69,7 +69,7 @@ describe("supabaseClient — fail-fast env resolution", () => {
     const client = createSupabaseClient(
       {
         VITE_SUPABASE_URL: "https://example.supabase.co",
-        VITE_SUPABASE_ANON_KEY: "dummy-anon-key",
+        VITE_SUPABASE_PUBLISHABLE_KEY: "dummy-anon-key",
       },
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
