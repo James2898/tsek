@@ -69,6 +69,17 @@ type SetupStatus =
   | "config_error"
   | "error";
 
+const RING_RADIUS = 16;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function getProgressRingTone(
+  stage: ScanQueueItem["stage"],
+): "olive" | "amber" | "danger" {
+  if (stage === "flagged") return "amber";
+  if (stage === "rejected" || stage === "persist_error") return "danger";
+  return "olive";
+}
+
 export function ScanUploadTab({
   exam,
   answerKeys,
@@ -184,6 +195,7 @@ export function ScanUploadTab({
       updateQueueItem(item.jobId, (cur) => ({
         ...cur,
         stage: "persisting",
+        progressPct: 90,
         scanResult,
         studentMatch,
         rawQrValue:
@@ -233,6 +245,7 @@ export function ScanUploadTab({
         updateQueueItem(item.jobId, (cur) => ({
           ...cur,
           stage: "persist_error",
+          progressPct: 90,
           errorMessage: persistRes.error.userMessage,
           persistError: persistRes.error,
         }));
@@ -286,6 +299,7 @@ export function ScanUploadTab({
       updateQueueItem(item.jobId, (cur) => ({
         ...cur,
         stage: terminalStage,
+        progressPct: 100,
         flags: submission.flags,
         detectedSet: submission.set,
         scoreRaw: submission.score_raw,
@@ -335,6 +349,7 @@ export function ScanUploadTab({
         updateQueueItem(nextItem.jobId, (cur) => ({
           ...cur,
           stage: "scanning",
+          progressPct: 10,
           errorMessage: null,
         }));
 
@@ -342,6 +357,15 @@ export function ScanUploadTab({
           jobId: nextItem.jobId,
           file: nextItem.file,
           examItemCount: exam.item_count,
+          onProgress: (progressPct) => {
+            if (!isMountedRef.current) return;
+            const clamped = Math.max(0, Math.min(100, Math.round(progressPct)));
+            updateQueueItem(nextItem.jobId, (cur) =>
+              cur.stage === "scanning"
+                ? { ...cur, progressPct: Math.max(cur.progressPct, clamped) }
+                : cur,
+            );
+          },
         });
 
         if (!isMountedRef.current) {
@@ -385,6 +409,7 @@ export function ScanUploadTab({
         file,
         fileName: file.name,
         stage: "queued",
+        progressPct: 0,
         flags: [],
         detectedSet: null,
         scoreRaw: null,
@@ -628,7 +653,7 @@ export function ScanUploadTab({
   if (!isDesktop) {
     return (
       <section className="glass-card exams-card" aria-label="Scan and Upload">
-        <div className="alert-banner alert-warning" role="status">
+        <div className="alert-banner alert-amber" role="status">
           <AlertTriangleIcon size={16} />
           <span>{PHASE_HINTS.SCAN_DESKTOP_ONLY}</span>
         </div>
@@ -647,7 +672,7 @@ export function ScanUploadTab({
   if (setupStatus === "config_error") {
     return (
       <section className="glass-card exams-card" aria-label="Scan and Upload">
-        <div className="alert-banner alert-warning" role="alert">
+        <div className="alert-banner alert-amber" role="alert">
           <AlertTriangleIcon size={16} />
           <span>{setupError ?? PHASE_HINTS.SCAN_SUPABASE_UNCONFIGURED}</span>
         </div>
@@ -697,7 +722,7 @@ export function ScanUploadTab({
 
       {/* Engine Loading / Error Banner (AC-1) */}
       {engineState.status === "loading" && (
-        <div className="alert-banner alert-info" role="status">
+        <div className="alert-banner alert-olive" role="status">
           <span>
             {engineState.message}
             {engineState.progressPct !== null
@@ -777,7 +802,7 @@ export function ScanUploadTab({
         </div>
 
         {overflowNotice && (
-          <div className="alert-banner alert-warning" role="status">
+          <div className="alert-banner alert-amber" role="status">
             <AlertTriangleIcon size={16} />
             <span>{overflowNotice}</span>
           </div>
@@ -824,15 +849,52 @@ export function ScanUploadTab({
                     label: item.stage,
                     pillClass: "pill-slate",
                   };
+                  const ringTone = getProgressRingTone(item.stage);
+                  const dashOffset =
+                    RING_CIRCUMFERENCE * (1 - item.progressPct / 100);
                   return (
                     <tr key={item.jobId}>
                       <td>
                         <strong>{item.fileName}</strong>
                       </td>
                       <td>
-                        <span className={`pill ${badge.pillClass}`}>
-                          {badge.label}
-                        </span>
+                        <div className="scan-status-cell">
+                          <div
+                            className={`scan-progress-ring scan-progress-ring--${ringTone}`}
+                            role="progressbar"
+                            aria-label={`${item.fileName} scan progress`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={item.progressPct}
+                          >
+                            <svg
+                              className="scan-progress-ring__svg"
+                              viewBox="0 0 40 40"
+                              aria-hidden="true"
+                            >
+                              <circle
+                                className="scan-progress-ring__track"
+                                cx="20"
+                                cy="20"
+                                r={RING_RADIUS}
+                              />
+                              <circle
+                                className="scan-progress-ring__fill"
+                                cx="20"
+                                cy="20"
+                                r={RING_RADIUS}
+                                strokeDasharray={RING_CIRCUMFERENCE}
+                                strokeDashoffset={dashOffset}
+                              />
+                            </svg>
+                            <span className="scan-progress-ring__label">
+                              {item.progressPct}%
+                            </span>
+                          </div>
+                          <span className={`pill ${badge.pillClass}`}>
+                            {badge.label}
+                          </span>
+                        </div>
                       </td>
                       <td>
                         {item.matchedStudentName ? (

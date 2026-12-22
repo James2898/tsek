@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/components/AuthProvider";
 import { ScanUploadTab } from "@/components/ScanUploadTab";
@@ -20,7 +20,9 @@ import * as scannerClientModule from "@/services/scannerClient";
 import type { ScannerClient } from "@/services/scannerClient";
 import type {
   PersistScannedSheetInput,
+  PersistScannedSheetOutput,
   SubmissionsService,
+  SubmissionsServiceResult,
 } from "@/services/submissionsService";
 import {
   createMockAuthService,
@@ -576,5 +578,156 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
       },
     ]);
     expect(onSubmissionPersisted).toHaveBeenCalledWith(patchedPriorRow, []);
+  });
+
+  it("renders a circular progress ring per queue item and updates 0% -> intermediate % -> 90% -> 100%", async () => {
+    const progressCallbacks = new Map<string, (pct: number) => void>();
+    const scanResolvers = new Map<string, (res: ScanJobResult) => void>();
+    const persistResolvers = new Map<
+      string,
+      (res: SubmissionsServiceResult<PersistScannedSheetOutput>) => void
+    >();
+
+    const scannerClient: ScannerClient = {
+      getEngineState: (): EngineState => ({
+        status: "ready",
+        cacheUsed: false,
+        loadMs: 5,
+      }),
+      subscribeEngineState: () => () => {},
+      ensureReady: vi.fn(async () => ({ ok: true as const })),
+      scanFile: vi.fn(
+        (input: ScanJobInput) =>
+          new Promise<ScanJobResult>((resolve) => {
+            if (input.onProgress) {
+              progressCallbacks.set(input.file.name, input.onProgress);
+            }
+            scanResolvers.set(input.file.name, resolve);
+          }),
+      ),
+      cancelJob: vi.fn(),
+      dispose: vi.fn(),
+    };
+
+    const submissionsService: SubmissionsService = {
+      listExamSubmissionsPaginated: vi.fn(async () => ({
+        ok: true as const,
+        data: [],
+      })),
+      listStudentsPaginated: vi.fn(async () => ({
+        ok: true as const,
+        data: STUDENTS,
+      })),
+      persistScannedSheet: vi.fn(
+        (input: PersistScannedSheetInput) =>
+          new Promise<SubmissionsServiceResult<PersistScannedSheetOutput>>(
+            (resolve) => {
+              persistResolvers.set(input.submissionId, resolve);
+            },
+          ),
+      ),
+      applyDuplicateFlags: vi.fn(async () => ({
+        updated: [],
+        failed: [],
+        abortedReason: null,
+      })),
+    };
+
+    const auth = createMockAuthService({ initialSession: createMockSession() });
+
+    render(
+      <AuthProvider authService={auth.service}>
+        <ScanUploadTab
+          exam={EXAM}
+          answerKeys={KEYS}
+          mode="desktop"
+          submissionsService={submissionsService}
+          scannerClient={scannerClient}
+        />
+      </AuthProvider>,
+    );
+
+    const fileInput = await screen.findByLabelText(/choose sheet photos/i);
+    fireEvent.change(fileInput, {
+      target: { files: [makeFile("ring-1.jpg"), makeFile("ring-2.jpg")] },
+    });
+
+    await waitFor(() => {
+      expect(scanResolvers.has("ring-1.jpg")).toBe(true);
+    });
+
+    const ring1 = screen.getByRole("progressbar", {
+      name: /ring-1\.jpg scan progress/i,
+    });
+    const ring2 = screen.getByRole("progressbar", {
+      name: /ring-2\.jpg scan progress/i,
+    });
+
+    // Queued second sheet starts at 0%, active first sheet starts at 10%
+    expect(ring2).toHaveAttribute("aria-valuemin", "0");
+    expect(ring2).toHaveAttribute("aria-valuemax", "100");
+    expect(ring2).toHaveAttribute("aria-valuenow", "0");
+    expect(ring2).toHaveTextContent("0%");
+
+    expect(ring1).toHaveAttribute("aria-valuenow", "10");
+    expect(ring1).toHaveTextContent("10%");
+
+    // Intermediate worker progress updates
+    act(() => {
+      progressCallbacks.get("ring-1.jpg")?.(40);
+    });
+    expect(ring1).toHaveAttribute("aria-valuenow", "40");
+    expect(ring1).toHaveTextContent("40%");
+
+    act(() => {
+      progressCallbacks.get("ring-1.jpg")?.(65);
+    });
+    expect(ring1).toHaveAttribute("aria-valuenow", "65");
+    expect(ring1).toHaveTextContent("65%");
+
+    // Finish scan -> enters persisting at 90%
+    act(() => {
+      scanResolvers.get("ring-1.jpg")!(makeParsedResult("scan-1"));
+    });
+
+    await waitFor(() => {
+      expect(ring1).toHaveAttribute("aria-valuenow", "90");
+      expect(ring1).toHaveTextContent("90%");
+    });
+
+    // Finish persist -> 100%
+    const [firstSubId] = Array.from(persistResolvers.keys());
+    expect(firstSubId).toBeDefined();
+    act(() => {
+      persistResolvers.get(firstSubId!)!({
+        ok: true,
+        data: {
+          submission: {
+            id: firstSubId!,
+            exam_id: EXAM_ID,
+            student_id: STUDENTS[0]!.id,
+            set: "A",
+            answers: Array.from({ length: 60 }, () => "A"),
+            per_bubble_confidence: {},
+            score_raw: 60,
+            score_pct: 100,
+            status: "ok",
+            flags: [],
+            warped_image_path: `${EXAM_ID}/${firstSubId!}.jpg`,
+            exif_captured_at: null,
+            created_at: "2026-12-22T09:00:00Z",
+            updated_at: "2026-12-22T09:00:00Z",
+          },
+          updatedDuplicates: [],
+          duplicateSyncFailures: [],
+          abortedDuplicateReason: null,
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(ring1).toHaveAttribute("aria-valuenow", "100");
+      expect(ring1).toHaveTextContent("100%");
+    });
   });
 });

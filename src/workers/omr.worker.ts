@@ -354,6 +354,13 @@ async function handleScan(
       return;
     }
 
+    postOutbound({
+      type: "scan:progress",
+      protocolVersion: OMR_PROTOCOL_VERSION,
+      jobId,
+      progressPct: 15,
+    });
+
     const matFactory =
       cvInstance && typeof cvInstance.Mat === "function"
         ? () => new cvInstance!.Mat!()
@@ -379,6 +386,16 @@ async function handleScan(
       qrDecoder,
       matFactory,
       isCanceled: () => canceledJobs.has(jobId),
+      onProgress: (progressPct) => {
+        if (!canceledJobs.has(jobId)) {
+          postOutbound({
+            type: "scan:progress",
+            protocolVersion: OMR_PROTOCOL_VERSION,
+            jobId,
+            progressPct,
+          });
+        }
+      },
     });
 
     if (canceledJobs.has(jobId)) {

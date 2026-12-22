@@ -72,6 +72,7 @@ export interface OmrPipelineOptions {
   readonly matFactory?: (label: string) => DeletableMat;
   readonly throwAfterAlloc?: boolean;
   readonly isCanceled?: () => boolean;
+  readonly onProgress?: (progressPct: number) => void;
 }
 
 export type OmrPipelineResult =
@@ -817,6 +818,7 @@ export async function runOmrPipeline(
     }
 
     const warpedGray = toGrayscale(warpedPage);
+    options.onProgress?.(40);
 
     // Estimate dark-to-paper ratio from the 4 page corner marks (illumination-invariant)
     let ratioSum = 0;
@@ -875,6 +877,7 @@ export async function runOmrPipeline(
     }
 
     lowConfidenceItems.sort((a, b) => a - b);
+    options.onProgress?.(65);
 
     // 5. Set A–D header bubble detection (AC-15)
     const detectedSet = detectSetHeader(
@@ -924,6 +927,7 @@ export async function runOmrPipeline(
     // 7. Encode clean compressed warped JPEG (AC-18)
     const jpegEncoder = options.jpegEncoder ?? defaultEncodeWarpedJpeg;
     const warpedJpegBuffer = await jpegEncoder(warpedPage, layout);
+    options.onProgress?.(80);
 
     return {
       outcome: "parsed",

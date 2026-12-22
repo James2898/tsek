@@ -26,6 +26,7 @@ export interface ScanQueueItem {
   readonly file: File;
   readonly fileName: string;
   readonly stage: ScanQueueItemStage;
+  readonly progressPct: number;
   readonly flags: readonly string[];
   readonly detectedSet: string | null;
   readonly scoreRaw: number | null;

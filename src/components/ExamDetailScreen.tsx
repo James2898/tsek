@@ -267,7 +267,7 @@ export function ExamDetailScreen({
             type="button"
             role="tab"
             aria-selected={!isScanTab}
-            className={`set-tab${!isScanTab ? " set-tab--active" : ""}`}
+            className={`set-tab-btn${!isScanTab ? " set-tab-btn--active" : ""}`}
             onClick={() => navigateTo(`/exams/${exam.id}`)}
           >
             Overview
@@ -276,7 +276,7 @@ export function ExamDetailScreen({
             type="button"
             role="tab"
             aria-selected={isScanTab}
-            className={`set-tab${isScanTab ? " set-tab--active" : ""}`}
+            className={`set-tab-btn${isScanTab ? " set-tab-btn--active" : ""}`}
             onClick={() => navigateTo(`/exams/${exam.id}?tab=scan`)}
           >
             Scan &amp; Upload
@@ -288,7 +288,7 @@ export function ExamDetailScreen({
             disabled
             aria-disabled="true"
             title={PHASE_HINTS.RESULTS_VIEW}
-            className="set-tab set-tab--disabled"
+            className="set-tab-btn set-tab-btn--disabled"
           >
             Results (Phase 5)
           </button>

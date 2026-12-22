@@ -338,6 +338,23 @@ export function createScannerClient(
           return;
         }
 
+        if (msg.type === "scan:progress") {
+          const active = slot.activeJob;
+          if (!active || active.canceled || active.input.jobId !== msg.jobId) {
+            return;
+          }
+          const clamped = Math.max(
+            0,
+            Math.min(100, Math.round(msg.progressPct)),
+          );
+          try {
+            active.input.onProgress?.(clamped);
+          } catch {
+            // Isolate caller progress listener errors
+          }
+          return;
+        }
+
         if (msg.type === "scan:result") {
           const active = slot.activeJob;
           if (!active || active.input.jobId !== msg.jobId) {

@@ -108,6 +108,12 @@ export type WorkerOutboundMessage =
       readonly retryable: boolean;
     }
   | {
+      readonly type: "scan:progress";
+      readonly protocolVersion: typeof OMR_PROTOCOL_VERSION;
+      readonly jobId: string;
+      readonly progressPct: number;
+    }
+  | {
       readonly type: "scan:result";
       readonly protocolVersion: typeof OMR_PROTOCOL_VERSION;
       readonly jobId: string;
@@ -178,6 +184,7 @@ export interface ScanJobInput {
   readonly jobId: string;
   readonly file: File;
   readonly examItemCount: number;
+  readonly onProgress?: (progressPct: number) => void;
 }
 
 export type ScanJobParsedResult = Extract<
