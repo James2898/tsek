@@ -762,7 +762,273 @@
   color: var(--danger);
 }
 
+/* ============================================================
+   Phase 5: MarkedSheetView, Results Drawer & Review Queue
+   ============================================================ */
+.marked-sheet-view {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.marked-sheet-stage {
+  position: relative;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid var(--divider);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.marked-sheet-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.marked-sheet-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--slate-muted);
+  background: rgba(247, 243, 231, 0.72);
+}
+
+.marked-sheet-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.marked-sheet-hitlayer {
+  position: absolute;
+  inset: 0;
+}
+
+.marked-sheet-bubble-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.marked-sheet-bubble-btn:hover:not(:disabled) {
+  border-color: var(--olive);
+  background: rgba(88, 119, 30, 0.14);
+}
+
+.marked-sheet-bubble-btn:disabled {
+  cursor: not-allowed;
+}
+
+.marked-sheet-drawer {
+  width: min(640px, 100vw);
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 24px 0 0 24px;
+}
+
+.marked-sheet-drawer__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.marked-sheet-drawer__meta,
+.marked-sheet-drawer__flags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.marked-sheet-drawer__breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.marked-sheet-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+}
+
+.marked-sheet-item-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--divider);
+  background: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+}
+
+.marked-sheet-item-chip__num {
+  font-weight: 700;
+  color: var(--slate-muted);
+}
+
+.results-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.results-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.results-row--absent {
+  opacity: 0.72;
+}
+
+.review-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.review-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.review-queue-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--divider);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.74);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--slate);
+}
+
+.review-queue-item--active {
+  border-color: var(--olive);
+  background: rgba(88, 119, 30, 0.08);
+}
+
+.review-queue-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.review-queue-item__flags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.review-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.review-student-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--divider);
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.review-quick-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--divider);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.review-student-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-student-option {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.duplicate-compare-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(280px, 1fr);
+  gap: 14px;
+  overflow-x: auto;
+}
+
+.duplicate-compare-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--divider);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.duplicate-compare-card--recommended {
+  border-color: var(--olive);
+  box-shadow: 0 0 0 2px rgba(88, 119, 30, 0.14);
+}
+
+.duplicate-compare-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 @media (max-width: 1024px) {
+  .review-workspace-grid {
+    grid-template-columns: 1fr;
+  }
   .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

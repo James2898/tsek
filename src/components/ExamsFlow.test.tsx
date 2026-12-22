@@ -531,7 +531,7 @@ describe("P3.2 Exams Dashboard, Detail & Answer Key Editor", () => {
     expect(q1A).toBeDisabled();
   });
 
-  it("displays enabled Phase 4 Quick-Start Scan and Phase 5 disabled hints on /exams dashboard", async () => {
+  it("displays enabled Phase 4 Quick-Start Scan, enabled Phase 5 Review Queue, and Phase 5.3 disabled hints on /exams dashboard", async () => {
     window.history.replaceState(null, "", "/exams");
     const harness = createMockAuthService({
       initialSession: createMockSession(),
@@ -546,8 +546,10 @@ describe("P3.2 Exams Dashboard, Detail & Answer Key Editor", () => {
       />,
     );
 
-    expect(await screen.findByText("Total Exams")).toBeInTheDocument();
+    // AC-22: Await loaded dashboard data (exam row rendered) so loadDashboard() has resolved before checking enabled controls
+    expect(await screen.findByText("Midterm Algebra")).toBeInTheDocument();
     const kpiStrip = screen.getByRole("region", { name: /exams summary kpis/i });
+    expect(within(kpiStrip).getByText("Total Exams")).toBeInTheDocument();
     expect(within(kpiStrip).getByText("Graded Sheets")).toBeInTheDocument();
     expect(within(kpiStrip).getByText("Average Score")).toBeInTheDocument();
     expect(within(kpiStrip).getByText("Needs Review")).toBeInTheDocument();
@@ -555,10 +557,10 @@ describe("P3.2 Exams Dashboard, Detail & Answer Key Editor", () => {
       screen.getByRole("button", { name: /scan \/ upload sheets/i }),
     ).not.toBeDisabled();
     expect(
-      screen.getByText("Review Queue available in Phase 5."),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: /open review queue/i }),
+    ).not.toBeDisabled();
     expect(
-      screen.getByText("Photo cleanup available in Phase 5."),
+      screen.getByText("Available in Phase 5.3"),
     ).toBeInTheDocument();
   });
 

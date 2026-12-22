@@ -1,3 +1,6 @@
+import {
+  resolveP5SubmissionStatus,
+} from "@/domain/markedSheetOverlay";
 import type {
   ClientRejectedSheetFlag,
   DetectedSetToken,
@@ -20,13 +23,19 @@ import {
   WARPED_SHEET_MAX_BYTES,
   type AnswerKeyRow,
   type ExamRow,
+  type ExamSet,
   type Json,
   type StudentRow,
   type SubmissionInsert,
   type SubmissionRow,
   type SubmissionStatus,
+  type SubmissionUpdate,
 } from "@/services/database.types";
-import { SUBMISSION_FULL_SELECT_COLUMNS } from "@/services/examsService";
+import {
+  SUBMISSION_FULL_SELECT_COLUMNS,
+  SUBMISSION_SUMMARY_SELECT_COLUMNS,
+  type SubmissionSummaryRow,
+} from "@/services/examsService";
 import { toDomainDbError, type DbErrorCode } from "@/services/postgresErrors";
 import {
   POSTGREST_AUTH_CODES,
@@ -55,11 +64,18 @@ export type SubmissionsServiceErrorCode =
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE";
 
+export type StorageErrorStage =
+  | "storage_upload"
+  | "storage_signed_url"
+  | "storage_remove";
+
 export type SubmissionsErrorStage =
   | "preflight"
   | "read"
-  | "storage_upload"
+  | StorageErrorStage
   | "db_insert"
+  | "db_update"
+  | "db_delete"
   | "duplicate_update";
 
 export interface SubmissionsServiceError {
@@ -122,14 +138,90 @@ export type PersistScannedSheetInput =
       readonly exifCapturedAt: string | null;
     };
 
+export interface SignedWarpedSheetUrl {
+  readonly signedUrl: string;
+  readonly expiresAtMs: number;
+}
+
+export interface UpdateSubmissionReviewInput {
+  readonly examId: string;
+  readonly submissionId: string;
+  readonly student_id?: string | null;
+  readonly set?: ExamSet | null;
+  readonly answers?: readonly string[];
+  readonly score_raw?: number;
+  readonly score_pct?: number;
+  readonly flags: readonly string[];
+  readonly status: SubmissionStatus;
+}
+
+export interface StorageCleanupWarning {
+  readonly failedPaths: readonly string[];
+  readonly error: SubmissionsServiceError;
+}
+
+export interface DeleteSubmissionAndWarpedSheetInput {
+  readonly examId: string;
+  readonly submissionIds: readonly string[];
+  readonly protectedStoragePaths?: readonly string[];
+  readonly requireRejectedStatus?: boolean;
+}
+
+export interface DeleteSubmissionAndWarpedSheetOutput {
+  readonly deletedIds: readonly string[];
+  readonly removedStoragePaths: readonly string[];
+  readonly storageWarning: StorageCleanupWarning | null;
+}
+
+export interface ResolveDuplicateGroupInput {
+  readonly examId: string;
+  readonly winner: SubmissionRow;
+  readonly losers: readonly SubmissionRow[];
+}
+
+export interface ResolveDuplicateGroupOutput {
+  readonly winner: SubmissionRow;
+  readonly deletedLoserIds: readonly string[];
+  readonly storageWarning: StorageCleanupWarning | null;
+}
+
+export interface ResolveDuplicateGroupPartialResult {
+  readonly deletedLoserIds: readonly string[];
+  readonly storageWarning: StorageCleanupWarning | null;
+}
+
+export type ResolveDuplicateGroupResult =
+  | { readonly ok: true; readonly data: ResolveDuplicateGroupOutput }
+  | {
+      readonly ok: false;
+      readonly error: SubmissionsServiceError;
+      readonly partialResult?: ResolveDuplicateGroupPartialResult;
+    };
+
+export interface DismissRejectedSubmissionOutput {
+  readonly deletedId: string;
+  readonly storageWarning: StorageCleanupWarning | null;
+}
+
 export interface SubmissionsService {
   listExamSubmissionsPaginated(
     examId: string,
     pageSize?: number,
   ): Promise<SubmissionsServiceResult<readonly DuplicateCandidate[]>>;
+  listExamSubmissionsFullPaginated(
+    examId: string,
+    pageSize?: number,
+  ): Promise<SubmissionsServiceResult<readonly SubmissionRow[]>>;
+  listFlaggedSubmissionsPaginated(
+    pageSize?: number,
+  ): Promise<SubmissionsServiceResult<readonly SubmissionSummaryRow[]>>;
   listStudentsPaginated(
     pageSize?: number,
   ): Promise<SubmissionsServiceResult<readonly StudentRow[]>>;
+  createWarpedSheetSignedUrl(
+    warpedImagePath: string,
+    expiresInSec?: number,
+  ): Promise<SubmissionsServiceResult<SignedWarpedSheetUrl>>;
   persistScannedSheet(
     input: PersistScannedSheetInput,
   ): Promise<SubmissionsServiceResult<PersistScannedSheetOutput>>;
@@ -145,6 +237,22 @@ export interface SubmissionsService {
     readonly failed: readonly DuplicateSyncFailure[];
     readonly abortedReason: "AUTH_REQUIRED" | "PAUSED_OR_UNREACHABLE" | null;
   }>;
+  updateSubmissionReview(
+    input: UpdateSubmissionReviewInput,
+  ): Promise<SubmissionsServiceResult<SubmissionRow>>;
+  removeWarpedSheets(
+    paths: readonly string[],
+  ): Promise<SubmissionsServiceResult<{ readonly removedPaths: readonly string[] }>>;
+  deleteSubmissionAndWarpedSheet(
+    input: DeleteSubmissionAndWarpedSheetInput,
+  ): Promise<SubmissionsServiceResult<DeleteSubmissionAndWarpedSheetOutput>>;
+  resolveDuplicateGroup(
+    input: ResolveDuplicateGroupInput,
+  ): Promise<ResolveDuplicateGroupResult>;
+  dismissRejectedSubmission(
+    examId: string,
+    submissionId: string,
+  ): Promise<SubmissionsServiceResult<DismissRejectedSubmissionOutput>>;
 }
 
 const DEFAULT_PAGE_SIZE = 500;
@@ -225,14 +333,17 @@ function makeConfigError(
 
 /**
  * BUG-003 / AM-3: Inspects `statusCode` BEFORE `status` on StorageApiError / StorageError
- * so inner "401"/"403"/"409"/"413"/"415" are never masked by outer HTTP 400.
+ * so inner "401"/"403"/"404"/"409"/"413"/"415" are never masked by outer HTTP 400.
  */
-function classifyStorageError(rawError: unknown): SubmissionsServiceError {
+export function classifyStorageError(
+  rawError: unknown,
+  stage: StorageErrorStage = "storage_upload",
+): SubmissionsServiceError {
   if (
     rawError instanceof SupabaseConfigError ||
     readErrorNameCrossRealm(rawError) === "SupabaseConfigError"
   ) {
-    return makeConfigError(rawError, "storage_upload");
+    return makeConfigError(rawError, stage);
   }
 
   const record =
@@ -249,19 +360,33 @@ function classifyStorageError(rawError: unknown): SubmissionsServiceError {
   const effectiveStatus = statusCode ?? outerStatus;
   const message = record ? (readOwnStringProp(record, "message") ?? "") : "";
 
+  const authMsg =
+    stage === "storage_signed_url"
+      ? "Your session has expired. Sign in again to view sheet images."
+      : stage === "storage_remove"
+        ? "Your session has expired. Sign in again to delete sheet images."
+        : "Your session has expired. Sign in again to upload sheets.";
+
   if (effectiveStatus === 401 || /invalid jwt|jwt expired/i.test(message)) {
     return {
       code: "AUTH_REQUIRED",
       sqlState: null,
       httpStatus: 401,
-      userMessage: "Your session has expired. Sign in again to upload sheets.",
+      userMessage: authMsg,
       retryable: false,
       constraint: null,
       rawError,
-      stage: "storage_upload",
+      stage,
       orphanStoragePath: null,
     };
   }
+
+  const rlsMsg =
+    stage === "storage_signed_url"
+      ? "You do not have permission to view sheet images."
+      : stage === "storage_remove"
+        ? "You do not have permission to delete sheet images from storage."
+        : "You do not have permission to upload sheet images.";
 
   if (
     effectiveStatus === 403 ||
@@ -272,11 +397,28 @@ function classifyStorageError(rawError: unknown): SubmissionsServiceError {
       code: "RLS_DENIED",
       sqlState: null,
       httpStatus: 403,
-      userMessage: "You do not have permission to upload sheet images.",
+      userMessage: rlsMsg,
       retryable: false,
       constraint: null,
       rawError,
-      stage: "storage_upload",
+      stage,
+      orphanStoragePath: null,
+    };
+  }
+
+  if (effectiveStatus === 404 || /not found|no such object/i.test(message)) {
+    return {
+      code: "NOT_FOUND",
+      sqlState: null,
+      httpStatus: 404,
+      userMessage:
+        stage === "storage_remove"
+          ? "Sheet image was already removed from storage."
+          : "Sheet image is unavailable in storage.",
+      retryable: false,
+      constraint: null,
+      rawError,
+      stage,
       orphanStoragePath: null,
     };
   }
@@ -290,7 +432,7 @@ function classifyStorageError(rawError: unknown): SubmissionsServiceError {
       retryable: false,
       constraint: null,
       rawError,
-      stage: "storage_upload",
+      stage,
       orphanStoragePath: null,
     };
   }
@@ -307,7 +449,7 @@ function classifyStorageError(rawError: unknown): SubmissionsServiceError {
       retryable: false,
       constraint: null,
       rawError,
-      stage: "storage_upload",
+      stage,
       orphanStoragePath: null,
     };
   }
@@ -324,7 +466,7 @@ function classifyStorageError(rawError: unknown): SubmissionsServiceError {
       retryable: false,
       constraint: null,
       rawError,
-      stage: "storage_upload",
+      stage,
       orphanStoragePath: null,
     };
   }
@@ -338,20 +480,27 @@ function classifyStorageError(rawError: unknown): SubmissionsServiceError {
       retryable: true,
       constraint: null,
       rawError,
-      stage: "storage_upload",
+      stage,
       orphanStoragePath: null,
     };
   }
+
+  const fallbackMsg =
+    stage === "storage_signed_url"
+      ? "Unable to load warped sheet image. Please retry."
+      : stage === "storage_remove"
+        ? "Unable to delete old sheet image from storage. Please retry."
+        : "Unable to upload warped sheet image. Please retry.";
 
   return {
     code: "UNKNOWN_DB_ERROR",
     sqlState: null,
     httpStatus: effectiveStatus,
-    userMessage: "Unable to upload warped sheet image. Please retry.",
+    userMessage: fallbackMsg,
     retryable: true,
     constraint: null,
     rawError,
-    stage: "storage_upload",
+    stage,
     orphanStoragePath: null,
   };
 }
@@ -461,6 +610,15 @@ function classifyPostgrestError(
   };
 }
 
+function isValidWarpedStoragePath(path: string): boolean {
+  const trimmed = path.trim();
+  if (trimmed.length === 0) return false;
+  if (trimmed.startsWith("/") || trimmed.includes("..") || trimmed.includes("\\")) {
+    return false;
+  }
+  return true;
+}
+
 export function createSubmissionsService(deps?: {
   readonly client?: TypedSupabaseClient;
 }): SubmissionsService {
@@ -501,7 +659,8 @@ export function createSubmissionsService(deps?: {
     const failed: DuplicateSyncFailure[] = [];
     let abortedReason: "AUTH_REQUIRED" | "PAUSED_OR_UNREACHABLE" | null = null;
 
-    for (const upd of updates) {
+    for (let i = 0; i < updates.length; i += 1) {
+      const upd = updates[i]!;
       try {
         const res = await resolved.client
           .from("submissions")
@@ -531,6 +690,15 @@ export function createSubmissionsService(deps?: {
             classified.code === "PAUSED_OR_UNREACHABLE"
           ) {
             abortedReason = classified.code;
+            // BUG-019: Append all unattempted trailing updates carrying canonical flags/status
+            for (const trailing of updates.slice(i + 1)) {
+              failed.push({
+                submissionId: trailing.id,
+                flags: [...trailing.flags],
+                status: trailing.status,
+                error: classified,
+              });
+            }
             break;
           }
           continue;
@@ -551,6 +719,15 @@ export function createSubmissionsService(deps?: {
           classified.code === "PAUSED_OR_UNREACHABLE"
         ) {
           abortedReason = classified.code;
+          // BUG-019: Append all unattempted trailing updates carrying canonical flags/status
+          for (const trailing of updates.slice(i + 1)) {
+            failed.push({
+              submissionId: trailing.id,
+              flags: [...trailing.flags],
+              status: trailing.status,
+              error: classified,
+            });
+          }
           break;
         }
       }
@@ -558,6 +735,178 @@ export function createSubmissionsService(deps?: {
 
     return { updated, failed, abortedReason };
   };
+
+  const deleteSubmissionAndWarpedSheet: SubmissionsService["deleteSubmissionAndWarpedSheet"] =
+    async (input) => {
+      const resolved = resolveClient("db_delete");
+      if (!resolved.ok) return resolved;
+
+      const uniqueIds = Array.from(
+        new Set(input.submissionIds.map((id) => id.trim()).filter(Boolean)),
+      );
+      if (uniqueIds.length === 0) {
+        if (input.requireRejectedStatus) {
+          return {
+            ok: false,
+            error: {
+              code: "NOT_FOUND",
+              sqlState: null,
+              httpStatus: 404,
+              userMessage:
+                "Rejected submission was not found or already dismissed.",
+              retryable: false,
+              constraint: null,
+              rawError: null,
+              stage: "db_delete",
+              orphanStoragePath: null,
+            },
+          };
+        }
+        return {
+          ok: true,
+          data: {
+            deletedIds: [],
+            removedStoragePaths: [],
+            storageWarning: null,
+          },
+        };
+      }
+
+      const protectedSet = new Set(
+        (input.protectedStoragePaths ?? [])
+          .map((p) => p.trim())
+          .filter(Boolean),
+      );
+
+      // Step 1: Delete Postgres rows FIRST so failed DB delete never orphans live rows
+      let deletedRows: { id: string; warped_image_path: string | null }[] = [];
+      try {
+        if (input.requireRejectedStatus && uniqueIds.length === 1) {
+          const res = await resolved.client
+            .from("submissions")
+            .delete()
+            .eq("id", uniqueIds[0]!)
+            .eq("exam_id", input.examId)
+            .eq("status", "rejected")
+            .select("id, warped_image_path")
+            .maybeSingle();
+
+          if (res.error) {
+            return {
+              ok: false,
+              error: classifyPostgrestError(res.error, "db_delete", res.status),
+            };
+          }
+          if (!res.data) {
+            return {
+              ok: false,
+              error: {
+                code: "NOT_FOUND",
+                sqlState: null,
+                httpStatus: 404,
+                userMessage:
+                  "Rejected submission was not found or already dismissed.",
+                retryable: false,
+                constraint: null,
+                rawError: null,
+                stage: "db_delete",
+                orphanStoragePath: null,
+              },
+            };
+          }
+          deletedRows = [
+            res.data as { id: string; warped_image_path: string | null },
+          ];
+        } else {
+          const res = await resolved.client
+            .from("submissions")
+            .delete()
+            .eq("exam_id", input.examId)
+            .in("id", uniqueIds)
+            .select("id, warped_image_path");
+
+          if (res.error) {
+            return {
+              ok: false,
+              error: classifyPostgrestError(res.error, "db_delete", res.status),
+            };
+          }
+          deletedRows = (res.data ?? []) as {
+            id: string;
+            warped_image_path: string | null;
+          }[];
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyPostgrestError(err, "db_delete"),
+        };
+      }
+
+      const deletedIds = deletedRows.map((r) => r.id);
+      // Step 2: Only after DB delete succeeds, remove non-null, non-blank, non-protected Storage paths
+      const pathsToRemove = Array.from(
+        new Set(
+          deletedRows
+            .map((r) => r.warped_image_path?.trim() ?? "")
+            .filter(
+              (p) => isValidWarpedStoragePath(p) && !protectedSet.has(p),
+            ),
+        ),
+      );
+
+      if (pathsToRemove.length === 0) {
+        return {
+          ok: true,
+          data: {
+            deletedIds,
+            removedStoragePaths: [],
+            storageWarning: null,
+          },
+        };
+      }
+
+      try {
+        const rmRes = await resolved.client.storage
+          .from(WARPED_SHEETS_BUCKET)
+          .remove(pathsToRemove);
+
+        if (rmRes.error) {
+          return {
+            ok: true,
+            data: {
+              deletedIds,
+              removedStoragePaths: [],
+              storageWarning: {
+                failedPaths: pathsToRemove,
+                error: classifyStorageError(rmRes.error, "storage_remove"),
+              },
+            },
+          };
+        }
+
+        return {
+          ok: true,
+          data: {
+            deletedIds,
+            removedStoragePaths: pathsToRemove,
+            storageWarning: null,
+          },
+        };
+      } catch (err) {
+        return {
+          ok: true,
+          data: {
+            deletedIds,
+            removedStoragePaths: [],
+            storageWarning: {
+              failedPaths: pathsToRemove,
+              error: classifyStorageError(err, "storage_remove"),
+            },
+          },
+        };
+      }
+    };
 
   return {
     listExamSubmissionsPaginated: async (
@@ -999,5 +1348,390 @@ export function createSubmissionsService(deps?: {
     },
 
     applyDuplicateFlags,
+
+    listExamSubmissionsFullPaginated: async (
+      examId,
+      pageSize = DEFAULT_PAGE_SIZE,
+    ) => {
+      const resolved = resolveClient("read");
+      if (!resolved.ok) return resolved;
+
+      const safePageSize = Math.max(1, Math.min(1000, Math.floor(pageSize)));
+      const loaded: SubmissionRow[] = [];
+      let offset = 0;
+
+      while (true) {
+        try {
+          const res = await resolved.client
+            .from("submissions")
+            .select(SUBMISSION_FULL_SELECT_COLUMNS, { count: "exact" })
+            .eq("exam_id", examId)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(offset, offset + safePageSize - 1);
+
+          if (res.error) {
+            return {
+              ok: false,
+              error: classifyPostgrestError(res.error, "read", res.status),
+            };
+          }
+
+          const rows = (res.data ?? []) as SubmissionRow[];
+          loaded.push(...rows);
+
+          if (
+            rows.length === 0 ||
+            (res.count !== null && loaded.length >= res.count) ||
+            (res.count === null && rows.length < safePageSize)
+          ) {
+            break;
+          }
+          offset += rows.length;
+        } catch (err) {
+          return {
+            ok: false,
+            error: classifyPostgrestError(err, "read"),
+          };
+        }
+      }
+
+      return { ok: true, data: loaded };
+    },
+
+    listFlaggedSubmissionsPaginated: async (pageSize = DEFAULT_PAGE_SIZE) => {
+      const resolved = resolveClient("read");
+      if (!resolved.ok) return resolved;
+
+      const safePageSize = Math.max(1, Math.min(1000, Math.floor(pageSize)));
+      const loaded: SubmissionSummaryRow[] = [];
+      let offset = 0;
+
+      while (true) {
+        try {
+          const res = await resolved.client
+            .from("submissions")
+            .select(SUBMISSION_SUMMARY_SELECT_COLUMNS, { count: "exact" })
+            .in("status", ["flagged", "rejected"])
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(offset, offset + safePageSize - 1);
+
+          if (res.error) {
+            return {
+              ok: false,
+              error: classifyPostgrestError(res.error, "read", res.status),
+            };
+          }
+
+          const rows = (res.data ?? []) as SubmissionSummaryRow[];
+          loaded.push(...rows);
+
+          if (
+            rows.length === 0 ||
+            (res.count !== null && loaded.length >= res.count) ||
+            (res.count === null && rows.length < safePageSize)
+          ) {
+            break;
+          }
+          offset += rows.length;
+        } catch (err) {
+          return {
+            ok: false,
+            error: classifyPostgrestError(err, "read"),
+          };
+        }
+      }
+
+      return { ok: true, data: loaded };
+    },
+
+    createWarpedSheetSignedUrl: async (
+      warpedImagePath,
+      expiresInSec = 3600,
+    ) => {
+      const trimmed = typeof warpedImagePath === "string" ? warpedImagePath.trim() : "";
+      if (!isValidWarpedStoragePath(trimmed)) {
+        return {
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            sqlState: null,
+            httpStatus: 400,
+            userMessage: "Invalid warped sheet storage path.",
+            retryable: false,
+            constraint: null,
+            rawError: null,
+            stage: "storage_signed_url",
+            orphanStoragePath: null,
+          },
+        };
+      }
+
+      const resolved = resolveClient("storage_signed_url");
+      if (!resolved.ok) return resolved;
+
+      const clampedSec = Math.max(60, Math.min(3600, Math.floor(expiresInSec)));
+      try {
+        const res = await resolved.client.storage
+          .from(WARPED_SHEETS_BUCKET)
+          .createSignedUrl(trimmed, clampedSec);
+
+        if (res.error || !res.data?.signedUrl) {
+          return {
+            ok: false,
+            error: classifyStorageError(
+              res.error ?? new Error("Missing signed URL."),
+              "storage_signed_url",
+            ),
+          };
+        }
+
+        return {
+          ok: true,
+          data: {
+            signedUrl: res.data.signedUrl,
+            expiresAtMs: Date.now() + clampedSec * 1000,
+          },
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyStorageError(err, "storage_signed_url"),
+        };
+      }
+    },
+
+    updateSubmissionReview: async (input) => {
+      const resolved = resolveClient("db_update");
+      if (!resolved.ok) return resolved;
+
+      const patch: SubmissionUpdate = {
+        flags: [...input.flags],
+        status: input.status,
+      };
+      if (input.student_id !== undefined) {
+        patch.student_id = input.student_id;
+      }
+      if (input.set !== undefined) {
+        patch.set = input.set;
+      }
+      if (input.answers !== undefined) {
+        patch.answers = [...input.answers];
+      }
+      if (input.score_raw !== undefined) {
+        patch.score_raw = input.score_raw;
+      }
+      if (input.score_pct !== undefined) {
+        patch.score_pct = input.score_pct;
+      }
+
+      try {
+        const res = await resolved.client
+          .from("submissions")
+          .update(patch)
+          .eq("id", input.submissionId)
+          .eq("exam_id", input.examId)
+          .select(SUBMISSION_FULL_SELECT_COLUMNS)
+          .single();
+
+        if (res.error) {
+          return {
+            ok: false,
+            error: classifyPostgrestError(res.error, "db_update", res.status),
+          };
+        }
+
+        return { ok: true, data: res.data as SubmissionRow };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyPostgrestError(err, "db_update"),
+        };
+      }
+    },
+
+    removeWarpedSheets: async (paths) => {
+      const uniqueValid = Array.from(
+        new Set(
+          paths
+            .map((p) => (typeof p === "string" ? p.trim() : ""))
+            .filter((p) => isValidWarpedStoragePath(p)),
+        ),
+      );
+      if (uniqueValid.length === 0) {
+        return { ok: true, data: { removedPaths: [] } };
+      }
+
+      const resolved = resolveClient("storage_remove");
+      if (!resolved.ok) return resolved;
+
+      try {
+        const res = await resolved.client.storage
+          .from(WARPED_SHEETS_BUCKET)
+          .remove(uniqueValid);
+
+        if (res.error) {
+          return {
+            ok: false,
+            error: classifyStorageError(res.error, "storage_remove"),
+          };
+        }
+
+        return { ok: true, data: { removedPaths: uniqueValid } };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyStorageError(err, "storage_remove"),
+        };
+      }
+    },
+
+    deleteSubmissionAndWarpedSheet,
+
+    resolveDuplicateGroup: async (input) => {
+      const resolved = resolveClient("db_delete");
+      if (!resolved.ok) return resolved;
+
+      const loserIds = input.losers
+        .map((l) => l.id)
+        .filter((id) => id !== input.winner.id);
+
+      const protectedPaths = input.winner.warped_image_path
+        ? [input.winner.warped_image_path]
+        : [];
+
+      // Step 1 + 2: Delete DB losers FIRST, then remove non-shared Storage objects
+      let deletedLoserIds: readonly string[] = [];
+      let storageWarning: StorageCleanupWarning | null = null;
+
+      if (loserIds.length > 0) {
+        const delRes = await deleteSubmissionAndWarpedSheet({
+          examId: input.examId,
+          submissionIds: loserIds,
+          protectedStoragePaths: protectedPaths,
+        });
+        if (!delRes.ok) {
+          return delRes;
+        }
+        deletedLoserIds = delRes.data.deletedIds;
+        storageWarning = delRes.data.storageWarning;
+      }
+
+      const partialResult: ResolveDuplicateGroupPartialResult | undefined =
+        deletedLoserIds.length > 0 || storageWarning !== null
+          ? { deletedLoserIds, storageWarning }
+          : undefined;
+
+      // Step 3: Re-check remaining non-rejected submissions for (examId, winner.student_id)
+      let remainingCount = 1;
+      if (input.winner.student_id) {
+        try {
+          const checkRes = await resolved.client
+            .from("submissions")
+            .select("id")
+            .eq("exam_id", input.examId)
+            .eq("student_id", input.winner.student_id)
+            .neq("status", "rejected");
+
+          if (checkRes.error) {
+            return {
+              ok: false,
+              error: classifyPostgrestError(
+                checkRes.error,
+                "read",
+                checkRes.status,
+              ),
+              ...(partialResult ? { partialResult } : {}),
+            };
+          }
+          remainingCount = (checkRes.data ?? []).length;
+        } catch (err) {
+          return {
+            ok: false,
+            error: classifyPostgrestError(err, "read"),
+            ...(partialResult ? { partialResult } : {}),
+          };
+        }
+      }
+
+      if (remainingCount !== 1) {
+        return {
+          ok: true,
+          data: {
+            winner: input.winner,
+            deletedLoserIds,
+            storageWarning,
+          },
+        };
+      }
+
+      // Strip DUPLICATE_STUDENT while preserving all other pre-existing flags (BUG-017)
+      const nextFlags = input.winner.flags.filter(
+        (f) => f !== SHEET_FLAG_CODES.DUPLICATE_STUDENT,
+      );
+      const nextStatus = resolveP5SubmissionStatus(
+        input.winner.status,
+        nextFlags,
+      );
+
+      try {
+        const updRes = await resolved.client
+          .from("submissions")
+          .update({
+            flags: nextFlags,
+            status: nextStatus,
+          })
+          .eq("id", input.winner.id)
+          .eq("exam_id", input.examId)
+          .select(SUBMISSION_FULL_SELECT_COLUMNS)
+          .single();
+
+        if (updRes.error) {
+          return {
+            ok: false,
+            error: classifyPostgrestError(
+              updRes.error,
+              "db_update",
+              updRes.status,
+            ),
+            ...(partialResult ? { partialResult } : {}),
+          };
+        }
+
+        return {
+          ok: true,
+          data: {
+            winner: updRes.data as SubmissionRow,
+            deletedLoserIds,
+            storageWarning,
+          },
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyPostgrestError(err, "db_update"),
+          ...(partialResult ? { partialResult } : {}),
+        };
+      }
+    },
+
+    dismissRejectedSubmission: async (examId, submissionId) => {
+      const delRes = await deleteSubmissionAndWarpedSheet({
+        examId,
+        submissionIds: [submissionId],
+        requireRejectedStatus: true,
+      });
+      if (!delRes.ok) {
+        return delRes;
+      }
+      return {
+        ok: true,
+        data: {
+          deletedId: delRes.data.deletedIds[0] ?? submissionId,
+          storageWarning: delRes.data.storageWarning,
+        },
+      };
+    },
   };
 }

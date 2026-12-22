@@ -31,6 +31,17 @@ import {
 
 const EXAM_ID = "11111111-1111-4111-8111-111111111111";
 
+const P5_SUBMISSIONS_STUBS = {
+  listExamSubmissionsFullPaginated: vi.fn(),
+  listFlaggedSubmissionsPaginated: vi.fn(),
+  createWarpedSheetSignedUrl: vi.fn(),
+  updateSubmissionReview: vi.fn(),
+  removeWarpedSheets: vi.fn(),
+  deleteSubmissionAndWarpedSheet: vi.fn(),
+  resolveDuplicateGroup: vi.fn(),
+  dismissRejectedSubmission: vi.fn(),
+};
+
 const EXAM: ExamRow = {
   id: EXAM_ID,
   title: "Midterm Algebra",
@@ -121,6 +132,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
     };
 
     const submissionsService: SubmissionsService = {
+      ...P5_SUBMISSIONS_STUBS,
       listExamSubmissionsPaginated: vi.fn(async () => ({
         ok: true as const,
         data: [],
@@ -225,6 +237,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
     };
 
     const submissionsService: SubmissionsService = {
+      ...P5_SUBMISSIONS_STUBS,
       listExamSubmissionsPaginated: vi.fn(async () => ({
         ok: true as const,
         data: [],
@@ -353,6 +366,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
 
     try {
       const submissionsService: SubmissionsService = {
+        ...P5_SUBMISSIONS_STUBS,
         listExamSubmissionsPaginated: vi.fn(async () => ({
           ok: true as const,
           data: [],
@@ -481,6 +495,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
     }));
 
     const submissionsService: SubmissionsService = {
+      ...P5_SUBMISSIONS_STUBS,
       listExamSubmissionsPaginated: vi.fn(async () => ({
         ok: true as const,
         data: [
@@ -610,6 +625,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
     };
 
     const submissionsService: SubmissionsService = {
+      ...P5_SUBMISSIONS_STUBS,
       listExamSubmissionsPaginated: vi.fn(async () => ({
         ok: true as const,
         data: [],
