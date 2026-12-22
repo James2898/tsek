@@ -10,6 +10,13 @@ import type {
 } from "@/services/database.types";
 import { toDomainDbError, type DbErrorCode } from "@/services/postgresErrors";
 import {
+  POSTGREST_AUTH_CODES,
+  mergePostgrestError,
+  readErrorNameCrossRealm,
+  readNumericStatus,
+  readOwnStringProp,
+} from "@/services/postgrestError";
+import {
   validateStudentInput,
   type ValidationIssue,
 } from "@/services/schemaValidators";
@@ -88,78 +95,11 @@ export interface StudentsService {
   ): Promise<StudentImportBatchResult>;
 }
 
-const POSTGREST_AUTH_CODES: ReadonlySet<string> = new Set([
-  "PGRST301",
-  "PGRST302",
-  "PGRST303",
-]);
-
 const CHECK_CONSTRAINT_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["students_name_not_blank", "Student name must not be blank."],
   ["students_section_not_blank", "Section must not be blank."],
   ["students_qr_value_not_blank", "QR value must not be blank."],
 ]);
-
-function readOwnStringProp(
-  record: Record<string, unknown>,
-  key: string,
-): string | null {
-  if (!Object.hasOwn(record, key)) {
-    return null;
-  }
-  const value = record[key];
-  return typeof value === "string" ? value : null;
-}
-
-function readErrorNameCrossRealm(error: unknown): string | null {
-  if (typeof error !== "object" || error === null) {
-    return null;
-  }
-  const record = error as Record<string, unknown>;
-  if (typeof record.name === "string") {
-    return record.name;
-  }
-  return null;
-}
-
-function readNumericStatus(record: Record<string, unknown>): number | null {
-  const raw = Object.hasOwn(record, "status") ? record.status : undefined;
-  if (typeof raw === "number" && Number.isInteger(raw)) {
-    return raw;
-  }
-  if (typeof raw === "string" && /^\d{3}$/.test(raw)) {
-    return Number(raw);
-  }
-  return null;
-}
-
-function mergePostgrestError(error: unknown, status?: number): unknown {
-  if (typeof error === "object" && error !== null) {
-    const record = error as Record<string, unknown>;
-    const merged: Record<string, unknown> = { ...record };
-    if (typeof record.name === "string" && !Object.hasOwn(merged, "name")) {
-      merged.name = record.name;
-    }
-    if (
-      typeof record.message === "string" &&
-      !Object.hasOwn(merged, "message")
-    ) {
-      merged.message = record.message;
-    }
-    if (
-      typeof status === "number" &&
-      Number.isInteger(status) &&
-      readNumericStatus(record) === null
-    ) {
-      merged.status = status;
-    }
-    return merged;
-  }
-  if (typeof status === "number" && Number.isInteger(status)) {
-    return { message: typeof error === "string" ? error : "", status };
-  }
-  return error;
-}
 
 function classifyStudentsError(
   rawError: unknown,

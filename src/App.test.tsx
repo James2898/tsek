@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import type { ExamsService } from "@/services/examsService";
+import type { StudentsService } from "@/services/studentsService";
 import {
   createMockAuthService,
   createMockSession,
@@ -8,6 +10,30 @@ import {
 
 const MOBILE_BANNER_TEXT =
   "Read-only mobile view — switch to a desktop browser to scan sheets, edit keys, or export PDFs.";
+
+function createEmptyServices(): {
+  examsService: ExamsService;
+  studentsService: StudentsService;
+} {
+  return {
+    examsService: {
+      loadDashboard: vi.fn(async () => ({
+        ok: true as const,
+        data: { exams: [], answerKeys: [], submissions: [] },
+      })),
+      getExamDetail: vi.fn(),
+      createExam: vi.fn(),
+      updateExam: vi.fn(),
+      upsertAnswerKeys: vi.fn(),
+      rescoreSubmissions: vi.fn(),
+    },
+    studentsService: {
+      listStudents: vi.fn(async () => ({ ok: true as const, data: [] })),
+      createStudent: vi.fn(),
+      applyRosterDiff: vi.fn(),
+    },
+  };
+}
 
 function stubEnvironment({
   userAgent,
@@ -73,8 +99,15 @@ describe("App", () => {
 
   it("redirects unauthenticated visitors to /login without rendering workspace controls", async () => {
     const harness = createMockAuthService({ initialSession: null });
+    const services = createEmptyServices();
 
-    render(<App authService={harness.service} />);
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+      />,
+    );
 
     await waitFor(() => {
       expect(window.location.pathname).toBe("/login");
@@ -84,7 +117,7 @@ describe("App", () => {
       screen.getByRole("heading", { name: /welcome back/i }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: /exams overview/i }),
+      screen.queryByRole("heading", { name: /recent exams/i }),
     ).not.toBeInTheDocument();
   });
 
@@ -99,8 +132,15 @@ describe("App", () => {
     const harness = createMockAuthService({
       initialSession: createMockSession(),
     });
+    const services = createEmptyServices();
 
-    render(<App authService={harness.service} />);
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+      />,
+    );
 
     expect(
       await screen.findByRole("heading", { name: /tsek grade/i }),
@@ -108,13 +148,13 @@ describe("App", () => {
     expect(screen.getByRole("main")).toHaveAttribute("data-ready", "true");
     expect(screen.queryByText(MOBILE_BANNER_TEXT)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /\+ new exam/i }),
-    ).toBeInTheDocument();
+      screen.getAllByRole("button", { name: /\+ new exam/i }).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByRole("button", { name: /upload batch/i }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: /scan \/ upload sheets/i }),
+    ).toBeDisabled();
     expect(
-      screen.getByRole("heading", { name: /exams overview/i }),
+      screen.getByRole("heading", { name: /recent exams/i }),
     ).toBeInTheDocument();
   });
 
@@ -129,21 +169,25 @@ describe("App", () => {
     const harness = createMockAuthService({
       initialSession: createMockSession(),
     });
+    const services = createEmptyServices();
 
-    render(<App authService={harness.service} />);
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+      />,
+    );
 
     expect(await screen.findByText(MOBILE_BANNER_TEXT)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /\+ new exam/i }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /upload batch/i }),
+      screen.queryByRole("button", { name: /scan \/ upload sheets/i }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /export pdf/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: /exams overview/i }),
+      screen.getByRole("heading", { name: /recent exams/i }),
     ).toBeInTheDocument();
 
     // Shared read-only view switching still works on mobile and updates URL

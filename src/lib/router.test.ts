@@ -83,14 +83,38 @@ describe("router (AC-2, AC-8, RED-05)", () => {
         pathname: "/exams",
         navId: "exams",
         examId: null,
+        examView: "list",
+        tab: null,
         needsCanonicalReplace: false,
       });
 
-      expect(parseLocationRoute("/exams/exam-42")).toEqual({
+      expect(parseLocationRoute("/exams/new")).toEqual({
+        kind: "workspace",
+        pathname: "/exams/new",
+        navId: "exams",
+        examId: null,
+        examView: "new",
+        tab: null,
+        needsCanonicalReplace: false,
+      });
+
+      expect(parseLocationRoute("/exams/exam-42/keys")).toEqual({
+        kind: "workspace",
+        pathname: "/exams/exam-42/keys",
+        navId: "exam",
+        examId: "exam-42",
+        examView: "keys",
+        tab: null,
+        needsCanonicalReplace: false,
+      });
+
+      expect(parseLocationRoute("/exams/exam-42", "?tab=review")).toEqual({
         kind: "workspace",
         pathname: "/exams/exam-42",
         navId: "exam",
         examId: "exam-42",
+        examView: "detail",
+        tab: "review",
         needsCanonicalReplace: false,
       });
 
@@ -99,6 +123,8 @@ describe("router (AC-2, AC-8, RED-05)", () => {
         pathname: "/exams",
         navId: "exams",
         examId: null,
+        examView: "list",
+        tab: null,
         needsCanonicalReplace: true,
       });
 
@@ -107,6 +133,8 @@ describe("router (AC-2, AC-8, RED-05)", () => {
         pathname: "/exams",
         navId: "exams",
         examId: null,
+        examView: "list",
+        tab: null,
         needsCanonicalReplace: true,
       });
 

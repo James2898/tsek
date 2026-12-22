@@ -1,11 +1,11 @@
 # Tsek Grade — API & Integration Discovery
 
-> **Phase 2 Update (`P2.2`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
+> **Phase 3 Update (`P3.2`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
 > Updated at the start of each Tier 2 phase before `@integration-contract` generates endpoint contracts.
 
 ---
 
-## 1. Current Status (Phase 2 — `P1.1` + `P1.2` Active, `P2.2` Target Contract)
+## 1. Current Status (Phase 3 — `P1.1` + `P1.2` + `P2.2` + `P3.2` Active)
 
 - **Backend-as-a-Service:** Supabase Free (PostgREST Data API + Postgres 17 + RLS + Private Storage + GoTrue Email/Password Auth).
 - **Client SDK & Environment Contract:**
@@ -45,18 +45,35 @@
     - `42501` → `RLS_DENIED` (unauthenticated/unauthorized `anon` access)
   - UTC `timestamptz` contract: all timestamps (`created_at`, `updated_at`, `photos_cleared_at`, `exif_captured_at`) parsed, formatted, and compared strictly in UTC (never local timezone shifts).
 
-- **Student Roster Client Service (`P2.2` Target Contract — `src/services/studentsService.ts`):**
+- **Student Roster Client Service (`P2.2` ACTIVE — `src/services/studentsService.ts`):**
   - DI factory pattern matching `authService.ts` (`createStudentsService(deps?: { client?: TypedSupabaseClient })`) returning typed `{ ok: true, data } | { ok: false, error }` results.
-  - Operations over `public.students` (table + RLS + indexes + `set_updated_at` trigger already `ACTIVE` from `P1.1`; zero new SQL migrations):
+  - Operations over `public.students` (table + RLS + indexes + `set_updated_at` trigger `ACTIVE` from `P1.1`; live via PR #6):
     - **List students:** `supabase.from("students").select("id, name, section, qr_value, created_at, updated_at").order("section", { ascending: true }).order("name", { ascending: true })` → `StudentRow[]`.
     - **Create single student (`+ Add Student`):** Validate via `validateStudentInput()`, then `supabase.from("students").insert(payload).select("id, name, section, qr_value, created_at, updated_at").single()` → `StudentRow`.
     - **Apply CSV dry-run diff (`CsvImportModal`):** Non-destructive only (NEVER calls `.delete()` on `students`). Executes `toUpdate` rows via `.update(entry.update).eq("id", entry.studentId).select(...).single()` (handles untrimmed legacy DB rows safely), and executes `toInsert` rows via `.insert(...)` with explicit `23505`/`23514`/`42501` handling and per-entry partial-failure reporting.
-  - **PostgREST Error & Auth Escalation Boundary:**
-    - Merge PostgREST response HTTP `status` onto the error payload before classifying (`toDomainDbError()` / `isPausedOrUnreachableError()`).
-    - `401` / `PGRST301..303` → signal `useAuth().reportAuthError()` to trigger `SessionExpiredModal` without unmounting workspace.
+  - **PostgREST Error & Auth Escalation Boundary (shared across all PostgREST services):**
+    - Merge finite numeric PostgREST response HTTP `status` onto the error payload without stripping non-enumerable `Error` properties before classifying (`toDomainDbError()` / `isPausedOrUnreachableError()`).
+    - `401` / `PGRST301..303` → `AUTH_REQUIRED`; signal `useAuth().reportAuthError()` to trigger `SessionExpiredModal` without unmounting workspace.
     - `502`/`503`/`504` / network / fetch / abort errors → detect via `isPausedOrUnreachableError()` and trigger paused-DB recovery (`PAUSED_DB_USER_MESSAGE`).
-    - `403` / `42501` → map via `toDomainDbError()` to `RLS_DENIED` (do NOT route through `classifyAuthError()`, which maps HTTP `403` to `INVALID_CREDENTIALS`).
-    - `23505` (`uq_students_qr_value`) → `UNIQUE_VIOLATION`; `23514` (`students_*_not_blank`) → `CHECK_VIOLATION`.
+    - `403` / `42501` → map via `toDomainDbError()` to `RLS_DENIED` inline (do NOT route through `reportAuthError()` / `classifyAuthError()`).
+    - `23505` → `UNIQUE_VIOLATION`; `23503` → `FOREIGN_KEY_VIOLATION`; `23514` → `CHECK_VIOLATION`; `PGRST116` → `NOT_FOUND`.
+
+- **Exams, Answer Keys & Submissions Read/Rescore Client Service (`P3.2` ACTIVE — `src/services/examsService.ts`):**
+  - DI factory pattern matching `studentsService.ts` (`createExamsService(deps?: { client?: TypedSupabaseClient })`), sharing extracted `mergePostgrestError()` helper, returning typed `{ ok: true, data } | { ok: false, error }` results.
+  - Operations over `public.exams`, `public.answer_keys`, `public.submissions`, and read-only `public.students` (all tables + RLS + indexes already `ACTIVE` from `P1.1`; zero new SQL migrations):
+    - **Dashboard read (`/exams`):**
+      - `exams`: `select("id, title, subject, layout, item_count, photos_cleared_at, created_at").order("created_at", { ascending: false })`
+      - `answer_keys`: `select("id, exam_id, set, answers, updated_at")`
+      - `submissions`: `select("id, exam_id, student_id, set, score_raw, score_pct, status, flags, warped_image_path, exif_captured_at, created_at, updated_at")`
+      - `students` (read-only for Section Progress): reuses `studentsService.listStudents()` (no duplicate query)
+    - **Exam detail & key editor read (`/exams/:id`, `/exams/:id/keys`):**
+      - `exams`: `.select(...).eq("id", examId).maybeSingle()` (returns `NOT_FOUND` when null)
+      - `answer_keys`: `.select(...).eq("exam_id", examId).order("set", { ascending: true })`
+      - `submissions`: `.select("id, exam_id, student_id, set, answers, per_bubble_confidence, score_raw, score_pct, status, flags, warped_image_path, exif_captured_at, created_at, updated_at").eq("exam_id", examId).order("created_at", { ascending: false })`
+    - **Create exam (`/exams/new`):** Validate via `validateExamInput()`, then `exams.insert({ title, subject, layout: "zg60", item_count }).select(...).single()`.
+    - **Update exam metadata / `item_count` (`/exams/:id/keys`):** Validate via `validateExamInput()`, then `exams.update({ title, subject, item_count }).eq("id", examId).select(...).single()`. (Note: `exams` has no `updated_at` column.)
+    - **Upsert answer key(s) (`/exams/:id/keys`):** Validate each key via `validateAnswerKeyInput(input, { expectedItemCount })`, then `answer_keys.upsert(rows, { onConflict: "exam_id,set" }).select("id, exam_id, set, answers, updated_at")`.
+    - **Batch rescore submissions (after key edit or `item_count` change):** Pure rescore computed via `src/domain/scoring.ts` (preserving `answers[]`, `student_id`, `set`, `status: "resolved"`, and `rejected` rows); persist changed rows via `.update(...).eq("id", row.id).eq("exam_id", examId).select(...).single()` — `key_edit` updates `{ score_raw, score_pct }` only while `item_count_change` updates `{ score_raw, score_pct, flags, status }` — with sequential partial-failure reporting (`updatedCount`, `failed[]`, `abortedReason`) so UI can surface **Retry Rescore** on partial failure without silent success.
 
 ---
 
@@ -69,7 +86,8 @@ Derived from [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md) §6–§7 and [docs/i
 | **Supabase Postgres + RLS** (`students`, `exams`, `answer_keys`, `submissions`) | Phase 1 (`P1.1`) | `supabase/migrations/` + `src/services/` + Postgres RLS / `CHECK` / `FK` | `ACTIVE` | Live via PR #3 (`2b68451`). Anon role receives 0 rows and `401/403` (`42501`); explicit handling for `23505`, `23503`, `23514`, `42501`; UTC `timestamptz`. |
 | **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.3` TTL) | `supabase/migrations/` + `src/services/` + Storage RLS | `ACTIVE (Bucket/RLS)` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); upload/signed-URL flows in `P4.3`; 30-day TTL in `P5.3`. |
 | **Supabase Auth** (Email/Password single teacher session, JWT refresh, paused-DB detection) | Phase 1 (`P1.2`) | `src/services/authService.ts` + `src/components/AuthProvider.tsx` + `@supabase/supabase-js` | `ACTIVE` | Live via PR #4 (`448c982`). Single seeded teacher account; `/login`, `AuthGuard`, paused-DB banner, and inline `SessionExpiredModal`. |
-| **Student Roster Client Service (`public.students`)** (list, single insert, non-destructive CSV diff upsert) | Phase 2 (`P2.2`) | `src/services/studentsService.ts` + `src/domain/rosterCsv.ts` | `IN_PROGRESS (P2.2)` | Reuses `P1.1` `public.students` table/RLS and `P2.1` pure CSV engine (`src/domain/rosterCsv.ts`); updates by `entry.studentId`; zero deletes. |
+| **Student Roster Client Service (`public.students`)** (list, single insert, non-destructive CSV diff upsert) | Phase 2 (`P2.2`) | `src/services/studentsService.ts` + `src/domain/rosterCsv.ts` | `ACTIVE` | Live via PR #6 (`045aae1`). Reuses `P1.1` `public.students` table/RLS and `P2.1` pure CSV engine (`src/domain/rosterCsv.ts`); updates by `entry.studentId`; zero deletes. |
+| **Exams, Answer Keys & Submissions Read/Rescore Service (`public.exams`, `public.answer_keys`, `public.submissions`)** | Phase 3 (`P3.2`) | `src/services/examsService.ts` + `src/domain/scoring.ts` | `ACTIVE` | Reuses `P1.1` tables/RLS/indexes (zero migrations); dashboard read, exam CRUD, key upsert (`exam_id,set`), and batch auto-rescore with partial-failure recovery. |
 | **Client-Side Web Worker OMR Engine** (`opencv.js` WASM, `zxing-wasm`, JS HEIC decoder, `layouts/zg60.json`) | Phase 4 (`P4.1`, `P4.2`) | `src/workers/omr.worker.ts` + `src/services/scannerClient.ts` | `PENDING` | Desktop browsers only (`!isMobileDevice`); per-sheet processing with `cv.Mat.delete()` cleanup. |
 | **Client-Side Web Worker PDF Compiler** (`pdf-lib` on-demand marked sheet compilation) | Phase 5 (`P5.3`) | `src/workers/pdf.worker.ts` + `src/services/` | `PENDING` | Desktop browsers only; disabled with tooltip after manual Clear Photos or 30-day TTL. |
 
