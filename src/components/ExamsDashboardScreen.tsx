@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import { PlusIcon, ScanFrameIcon, SearchIcon } from "@/components/Icons";
 import { PausedDbBanner } from "@/components/PausedDbBanner";
 import {
@@ -15,6 +22,7 @@ import {
   formatScorePct,
   type ExamDashboardFilter,
 } from "@/domain/examViewHelpers";
+import { setPendingScanFiles } from "@/domain/scanHandoff";
 import { useAuth } from "@/hooks/useAuth";
 import type { DeviceMode } from "@/lib/deviceMode";
 import { navigateTo } from "@/lib/router";
@@ -70,6 +78,30 @@ export function ExamsDashboardScreen({
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<ExamDashboardFilter>("all");
+  const [selectedScanExamId, setSelectedScanExamId] = useState<string>("");
+  const [isQuickDropOver, setIsQuickDropOver] = useState(false);
+
+  const effectiveScanExamId = useMemo(() => {
+    if (
+      selectedScanExamId &&
+      exams.some((exam) => exam.id === selectedScanExamId)
+    ) {
+      return selectedScanExamId;
+    }
+    return exams[0]?.id ?? "";
+  }, [exams, selectedScanExamId]);
+
+  const handleQuickStartDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsQuickDropOver(false);
+    if (!effectiveScanExamId) return;
+    const files = event.dataTransfer?.files
+      ? Array.from(event.dataTransfer.files)
+      : [];
+    if (files.length === 0) return;
+    setPendingScanFiles(effectiveScanExamId, files);
+    navigateTo(`/exams/${effectiveScanExamId}?tab=scan`);
+  };
 
   const loadAttemptIdRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -226,7 +258,7 @@ export function ExamsDashboardScreen({
         </article>
       </section>
 
-      {/* Quick-Start Scan Banner (Phase 4 disabled control) */}
+      {/* Quick-Start Scan Banner (Phase 4 enabled on desktop) */}
       {isDesktop && (
         <section
           className="glass-card workspace-quickstart"
@@ -242,18 +274,43 @@ export function ExamsDashboardScreen({
                   Quick-Start Batch Scan
                 </h2>
                 <p className="workspace-quickstart__sub">
-                  {PHASE_HINTS.SCAN_UPLOAD}
+                  {exams.length > 0
+                    ? "Select an exam and drop up to 50 answer-sheet photos to scan locally in your browser."
+                    : PHASE_HINTS.SCAN_NO_EXAMS}
                 </p>
               </div>
             </div>
 
             <div className="workspace-quickstart__actions">
+              {exams.length > 0 && (
+                <select
+                  aria-label="Select exam for Quick-Start scan"
+                  className="input workspace-quickstart__select"
+                  value={effectiveScanExamId}
+                  onChange={(e) => setSelectedScanExamId(e.target.value)}
+                >
+                  {exams.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.title} ({ex.item_count} items)
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                disabled
-                aria-disabled="true"
-                title={PHASE_HINTS.SCAN_UPLOAD}
+                disabled={exams.length === 0}
+                aria-disabled={exams.length === 0}
+                title={
+                  exams.length === 0
+                    ? PHASE_HINTS.SCAN_NO_EXAMS
+                    : "Open Scan & Upload tab"
+                }
+                onClick={() => {
+                  if (effectiveScanExamId) {
+                    navigateTo(`/exams/${effectiveScanExamId}?tab=scan`);
+                  }
+                }}
               >
                 Scan / Upload Sheets
               </button>
@@ -261,15 +318,24 @@ export function ExamsDashboardScreen({
           </div>
 
           <div
-            className="workspace-drop-strip workspace-drop-strip--disabled"
-            aria-disabled="true"
+            className={`workspace-drop-strip${exams.length === 0 ? " workspace-drop-strip--disabled" : ""}${isQuickDropOver ? " workspace-drop-strip--active" : ""}`}
+            aria-disabled={exams.length === 0}
+            onDragOver={(e) => {
+              if (exams.length === 0) return;
+              e.preventDefault();
+              if (!isQuickDropOver) setIsQuickDropOver(true);
+            }}
+            onDragLeave={() => setIsQuickDropOver(false)}
+            onDrop={handleQuickStartDrop}
           >
             <span>
               Drop up to <strong>50 sheet photos</strong> here to scan locally
               in your desktop browser
             </span>
             <span className="workspace-drop-strip__formats">
-              {PHASE_HINTS.SCAN_UPLOAD}
+              {exams.length > 0
+                ? "JPEG · PNG · WebP · HEIC"
+                : PHASE_HINTS.SCAN_NO_EXAMS}
             </span>
           </div>
         </section>

@@ -28,6 +28,11 @@ import {
   createStudentsService,
   type StudentsService,
 } from "@/services/studentsService";
+import type { ScannerClient } from "@/services/scannerClient";
+import {
+  createSubmissionsService,
+  type SubmissionsService,
+} from "@/services/submissionsService";
 import type { TypedSupabaseClient } from "@/services/supabaseClient";
 
 export interface AppProps {
@@ -35,6 +40,8 @@ export interface AppProps {
   readonly client?: TypedSupabaseClient;
   readonly studentsService?: StudentsService;
   readonly examsService?: ExamsService;
+  readonly submissionsService?: SubmissionsService;
+  readonly scannerClient?: ScannerClient;
 }
 
 interface WorkspaceSectionContent {
@@ -89,12 +96,16 @@ function WorkspaceView({
   client,
   studentsService,
   examsService,
+  submissionsService,
+  scannerClient,
 }: {
   readonly mode: DeviceMode;
   readonly isDesktop: boolean;
   readonly client?: TypedSupabaseClient;
   readonly studentsService?: StudentsService;
   readonly examsService?: ExamsService;
+  readonly submissionsService?: SubmissionsService;
+  readonly scannerClient?: ScannerClient;
 }) {
   const { signOut, isSessionPaused } = useAuth();
   const [location, setLocation] = useState(() => readCurrentLocation());
@@ -117,6 +128,13 @@ function WorkspaceView({
     () =>
       examsService ?? createExamsService(client ? { client } : undefined),
     [examsService, client],
+  );
+
+  const resolvedSubmissionsService = useMemo<SubmissionsService>(
+    () =>
+      submissionsService ??
+      createSubmissionsService(client ? { client } : undefined),
+    [submissionsService, client],
   );
 
   useEffect(() => {
@@ -177,9 +195,13 @@ function WorkspaceView({
       if (parsedRoute.examView === "detail" && parsedRoute.examId) {
         return (
           <ExamDetailScreen
+            key={parsedRoute.examId}
             examId={parsedRoute.examId}
+            activeTab={parsedRoute.tab}
             mode={mode}
             examsService={resolvedExamsService}
+            submissionsService={resolvedSubmissionsService}
+            scannerClient={scannerClient}
           />
         );
       }
@@ -267,6 +289,8 @@ export function App({
   client,
   studentsService,
   examsService,
+  submissionsService,
+  scannerClient,
 }: AppProps = {}) {
   const { mode, isDesktop } = useDeviceMode();
 
@@ -279,6 +303,8 @@ export function App({
           client={client}
           studentsService={studentsService}
           examsService={examsService}
+          submissionsService={submissionsService}
+          scannerClient={scannerClient}
         />
       </AuthGuard>
     </AuthProvider>

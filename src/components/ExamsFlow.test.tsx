@@ -531,7 +531,7 @@ describe("P3.2 Exams Dashboard, Detail & Answer Key Editor", () => {
     expect(q1A).toBeDisabled();
   });
 
-  it("displays AM-2 Phase 4/5 disabled hints on /exams dashboard", async () => {
+  it("displays enabled Phase 4 Quick-Start Scan and Phase 5 disabled hints on /exams dashboard", async () => {
     window.history.replaceState(null, "", "/exams");
     const harness = createMockAuthService({
       initialSession: createMockSession(),
@@ -552,9 +552,8 @@ describe("P3.2 Exams Dashboard, Detail & Answer Key Editor", () => {
     expect(within(kpiStrip).getByText("Average Score")).toBeInTheDocument();
     expect(within(kpiStrip).getByText("Needs Review")).toBeInTheDocument();
     expect(
-      screen.getAllByText("Sheet scanning & upload available in Phase 4.")
-        .length,
-    ).toBeGreaterThanOrEqual(1);
+      screen.getByRole("button", { name: /scan \/ upload sheets/i }),
+    ).not.toBeDisabled();
     expect(
       screen.getByText("Review Queue available in Phase 5."),
     ).toBeInTheDocument();

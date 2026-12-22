@@ -1,11 +1,11 @@
 # Tsek Grade — API & Integration Discovery
 
-> **Phase 3 Update (`P3.2`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
+> **Phase 4 Update (`P4.1` + `P4.2` + `P4.3`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
 > Updated at the start of each Tier 2 phase before `@integration-contract` generates endpoint contracts.
 
 ---
 
-## 1. Current Status (Phase 3 — `P1.1` + `P1.2` + `P2.2` + `P3.2` Active)
+## 1. Current Status (Phase 4 — `P1.1` + `P1.2` + `P2.2` + `P3.2` Active; `P4.1`–`P4.3` In Contract)
 
 - **Backend-as-a-Service:** Supabase Free (PostgREST Data API + Postgres 17 + RLS + Private Storage + GoTrue Email/Password Auth).
 - **Client SDK & Environment Contract:**
@@ -75,6 +75,25 @@
     - **Upsert answer key(s) (`/exams/:id/keys`):** Validate each key via `validateAnswerKeyInput(input, { expectedItemCount })`, then `answer_keys.upsert(rows, { onConflict: "exam_id,set" }).select("id, exam_id, set, answers, updated_at")`.
     - **Batch rescore submissions (after key edit or `item_count` change):** Pure rescore computed via `src/domain/scoring.ts` (preserving `answers[]`, `student_id`, `set`, `status: "resolved"`, and `rejected` rows); persist changed rows via `.update(...).eq("id", row.id).eq("exam_id", examId).select(...).single()` — `key_edit` updates `{ score_raw, score_pct }` only while `item_count_change` updates `{ score_raw, score_pct, flags, status }` — with sequential partial-failure reporting (`updatedCount`, `failed[]`, `abortedReason`) so UI can surface **Retry Rescore** on partial failure without silent success.
 
+- **Web Worker OMR Engine & Batch Scan Persistence Boundary (`P4.1` + `P4.2` + `P4.3` — IN CONTRACT):**
+  - **Client-Side Web Worker Boundary (`src/workers/omr.worker.ts` + `src/services/scannerClient.ts`):**
+    - Dedicated ES module Web Worker (`new Worker(new URL("../workers/omr.worker.ts", import.meta.url), { type: "module" })`), desktop-only (`useDeviceMode().mode === "desktop"`).
+    - Lazy-loads `opencv.js` + `zxing-wasm` on first scan (never at app boot); emits progress/state messages (`engine:loading`, `engine:ready`, `engine:error`).
+    - Transferable `ArrayBuffer` input per file; bounded concurrency (1–2 files at a time); explicit `cv.Mat.delete()` in `finally` blocks; scoped `URL.revokeObjectURL()` per invocation; Worker `onerror` / `onmessageerror` auto-respawn marking only active in-flight file(s) `WORKER_ERROR`.
+    - Magic-byte format detection (`JPEG`, `PNG`, `WebP`, `HEIC`/`HEIF`) using `DataView` / `ArrayBuffer.isView()` (never `instanceof Uint8Array` or file extension alone); HEIC routes through JS HEIC decoder before OpenCV; EXIF Orientation (1–8) + UTC `exif_captured_at` extraction.
+    - Data-driven `layouts/zg60.json` (normalized `[0..1]` placeholder geometry until P4 real-PDF calibration in `P6.1`): 4 page corners, Set A–D header boxes, top-right QR region, 3 cols × 4 blocks × 5 questions (60 items) with 4 corner marks per block.
+    - Multi-stage QR decode (full warped sheet → cropped top-right QR region → upscaled QR crop) + typed QR-to-student matcher adapter (default exact trimmed match via prototype-safe `Map`; configurable segment extractor ready for P1 in `P6.1`).
+    - Outputs clean compressed warped JPEG (`~150–250 KB`, never baked overlays) + 60 raw bubble readings + per-bubble confidences + Set + QR string + flags + `exif_captured_at`.
+  - **Per-Sheet Supabase Persistence Service (`src/services/submissionsService.ts` — over existing `P1.1` `warped-sheets` bucket + `public.submissions` table; zero new migrations):**
+    - **Storage upload (`warped-sheets`):** Client generates UUID `submissionId` (`crypto.randomUUID()` with fallback); uploads clean warped JPEG Blob (`image/jpeg`, `<= 2 MB`) to `<exam_id>/<submission_id>.jpg` via `supabase.storage.from("warped-sheets").upload(path, blob, { contentType: "image/jpeg", upsert: false })`.
+      - Storage error classification reads `statusCode` before `status` (`BUG-003`): `401` → `AUTH_REQUIRED` (`reportAuthError()`), `403` → `RLS_DENIED` (inline), `413` → `PAYLOAD_TOO_LARGE`, `415` → `UNSUPPORTED_MEDIA_TYPE`, `502`/`503`/`504`/network → paused-DB recovery.
+    - **Submission insert (`public.submissions`):** Validates via `validateSubmissionInput()`, then `supabase.from("submissions").insert(row).select(SUBMISSION_FULL_SELECT_COLUMNS).single()`.
+      - Immediate per-sheet persistence as each sheet completes (never waiting for batch end).
+      - `QR_UNREADABLE` / `QR_NO_MATCH` still upload clean warped JPEG and insert `status = "flagged"`.
+      - Rejected sheets (`UNREADABLE_FILE`, `WORKER_ERROR`, `MARKS_NOT_FOUND`) do NOT upload invalid JPEGs; if persisted as rejected or kept in queue, follows locked contract in `tasks/TASK-*/contract.md`.
+      - Best-effort rollback: if Storage upload succeeds and DB insert fails, calls `supabase.storage.from("warped-sheets").remove([path])` without masking the primary DB error.
+    - **Duplicate detection (`DUPLICATE_STUDENT`):** Checks `(exam_id, student_id)` against paginated existing exam submissions (`.range()`) + earlier sheets in the same batch using `detectDuplicates()` from `src/domain/scoring.ts`. When a new scan matches an existing student's submission, flags **both** the newly inserted submission and the prior submission(s) with `DUPLICATE_STUDENT` (`status = "flagged"`, updating prior rows via `.update({ flags, status: "flagged" }).eq("id", priorId).eq("exam_id", examId)`).
+
 ---
 
 ## 2. Planned Phase 1–5 Integration Boundaries
@@ -84,11 +103,11 @@ Derived from [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md) §6–§7 and [docs/i
 | Boundary | Planned Phase | Target Layer / Technology | Status | Notes |
 |---|---|---|---|---|
 | **Supabase Postgres + RLS** (`students`, `exams`, `answer_keys`, `submissions`) | Phase 1 (`P1.1`) | `supabase/migrations/` + `src/services/` + Postgres RLS / `CHECK` / `FK` | `ACTIVE` | Live via PR #3 (`2b68451`). Anon role receives 0 rows and `401/403` (`42501`); explicit handling for `23505`, `23503`, `23514`, `42501`; UTC `timestamptz`. |
-| **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.3` TTL) | `supabase/migrations/` + `src/services/` + Storage RLS | `ACTIVE (Bucket/RLS)` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); upload/signed-URL flows in `P4.3`; 30-day TTL in `P5.3`. |
+| **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.3` TTL) | `supabase/migrations/` + `src/services/submissionsService.ts` + Storage RLS | `ACTIVE (Bucket/RLS) / IN CONTRACT (P4.3 Upload)` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); per-sheet `<exam_id>/<submission_id>.jpg` upload + rollback in `P4.3`; 30-day TTL in `P5.3`. |
 | **Supabase Auth** (Email/Password single teacher session, JWT refresh, paused-DB detection) | Phase 1 (`P1.2`) | `src/services/authService.ts` + `src/components/AuthProvider.tsx` + `@supabase/supabase-js` | `ACTIVE` | Live via PR #4 (`448c982`). Single seeded teacher account; `/login`, `AuthGuard`, paused-DB banner, and inline `SessionExpiredModal`. |
 | **Student Roster Client Service (`public.students`)** (list, single insert, non-destructive CSV diff upsert) | Phase 2 (`P2.2`) | `src/services/studentsService.ts` + `src/domain/rosterCsv.ts` | `ACTIVE` | Live via PR #6 (`045aae1`). Reuses `P1.1` `public.students` table/RLS and `P2.1` pure CSV engine (`src/domain/rosterCsv.ts`); updates by `entry.studentId`; zero deletes. |
 | **Exams, Answer Keys & Submissions Read/Rescore Service (`public.exams`, `public.answer_keys`, `public.submissions`)** | Phase 3 (`P3.2`) | `src/services/examsService.ts` + `src/domain/scoring.ts` | `ACTIVE` | Reuses `P1.1` tables/RLS/indexes (zero migrations); dashboard read, exam CRUD, key upsert (`exam_id,set`), and batch auto-rescore with partial-failure recovery. |
-| **Client-Side Web Worker OMR Engine** (`opencv.js` WASM, `zxing-wasm`, JS HEIC decoder, `layouts/zg60.json`) | Phase 4 (`P4.1`, `P4.2`) | `src/workers/omr.worker.ts` + `src/services/scannerClient.ts` | `PENDING` | Desktop browsers only (`!isMobileDevice`); per-sheet processing with `cv.Mat.delete()` cleanup. |
+| **Client-Side Web Worker OMR Engine & Per-Sheet Persistence** (`opencv.js` WASM, `zxing-wasm`, JS HEIC decoder, `layouts/zg60.json`, `submissionsService.ts`) | Phase 4 (`P4.1`, `P4.2`, `P4.3`) | `src/workers/omr.worker.ts` + `src/workers/omrPipeline.ts` + `src/services/scannerClient.ts` + `src/services/submissionsService.ts` | `IN CONTRACT` | Desktop browsers only (`useDeviceMode().mode === "desktop"`); per-sheet processing with `cv.Mat.delete()` cleanup and immediate `warped-sheets` + `submissions` persistence. |
 | **Client-Side Web Worker PDF Compiler** (`pdf-lib` on-demand marked sheet compilation) | Phase 5 (`P5.3`) | `src/workers/pdf.worker.ts` + `src/services/` | `PENDING` | Desktop browsers only; disabled with tooltip after manual Clear Photos or 30-day TTL. |
 
 ---

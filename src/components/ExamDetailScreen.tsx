@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftIcon } from "@/components/Icons";
+import { ArrowLeftIcon, ScanFrameIcon } from "@/components/Icons";
 import { PausedDbBanner } from "@/components/PausedDbBanner";
+import { ScanUploadTab } from "@/components/ScanUploadTab";
 import {
   EMPTY_ANSWER_KEYS,
   EMPTY_SUBMISSIONS,
@@ -19,22 +20,31 @@ import type {
   SubmissionRow,
 } from "@/services/database.types";
 import type { ExamsService } from "@/services/examsService";
+import type { ScannerClient } from "@/services/scannerClient";
+import type { SubmissionsService } from "@/services/submissionsService";
 import "@/components/ExamsScreens.css";
 
 export interface ExamDetailScreenProps {
   readonly examId: string;
+  readonly activeTab?: string | null;
   readonly mode: DeviceMode;
   readonly examsService: ExamsService;
+  readonly submissionsService: SubmissionsService;
+  readonly scannerClient?: ScannerClient;
 }
 
 type DetailLoadStatus = "loading" | "ready" | "not_found" | "paused_db" | "error";
 
 export function ExamDetailScreen({
   examId,
+  activeTab = null,
   mode,
   examsService,
+  submissionsService,
+  scannerClient,
 }: ExamDetailScreenProps) {
   const isDesktop = mode === "desktop";
+  const isScanTab = activeTab === "scan";
   const { reportAuthError } = useAuth();
 
   const [exam, setExam] = useState<ExamRow | null>(null);
@@ -112,6 +122,25 @@ export function ExamDetailScreen({
   const setBreakdown = useMemo(
     () => computeSetBreakdown(answerKeys, submissions),
     [answerKeys, submissions],
+  );
+
+  const handleSubmissionPersisted = useCallback(
+    (
+      submission: SubmissionRow,
+      updatedDuplicates: readonly SubmissionRow[],
+    ) => {
+      setSubmissions((prev) => {
+        const updatedMap = new Map(updatedDuplicates.map((u) => [u.id, u]));
+        const next = prev.map((row) => updatedMap.get(row.id) ?? row);
+        const existingIdx = next.findIndex((row) => row.id === submission.id);
+        if (existingIdx >= 0) {
+          next[existingIdx] = submission;
+          return next;
+        }
+        return [...next, submission];
+      });
+    },
+    [],
   );
 
   if (loadStatus === "loading") {
@@ -199,13 +228,23 @@ export function ExamDetailScreen({
 
           <div className="exam-detail-actions">
             {isDesktop ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => navigateTo(`/exams/${exam.id}/keys`)}
-              >
-                Edit Exam / Answer Keys
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => navigateTo(`/exams/${exam.id}?tab=scan`)}
+                >
+                  <ScanFrameIcon size={15} />
+                  Scan / Upload Sheets
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-white btn-sm"
+                  onClick={() => navigateTo(`/exams/${exam.id}/keys`)}
+                >
+                  Edit Exam / Answer Keys
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -217,151 +256,237 @@ export function ExamDetailScreen({
             )}
           </div>
         </div>
-      </section>
 
-      {/* Live Summary KPIs */}
-      <section className="kpi-strip" aria-label="Exam summary statistics">
-        <article className="glass-card kpi-card">
-          <span className="kpi-card__label">Total Submissions</span>
-          <span className="kpi-card__value">{stats.totalSubmissions}</span>
-          <span className="kpi-card__sub">{stats.gradedCount} graded</span>
-        </article>
-
-        <article className="glass-card kpi-card">
-          <span className="kpi-card__label">Average Score</span>
-          <span className="kpi-card__value">
-            {formatScorePct(stats.averageScorePct)}
-          </span>
-          <span className="kpi-card__sub">
-            {stats.averageScoreRaw !== null
-              ? `${stats.averageScoreRaw} / ${exam.item_count} raw`
-              : "No graded sheets yet"}
-          </span>
-        </article>
-
-        <article className="glass-card kpi-card">
-          <span className="kpi-card__label">Flagged</span>
-          <span className="kpi-card__value">{stats.flaggedCount}</span>
-          <span className="kpi-card__sub">Pending review</span>
-        </article>
-
-        <article className="glass-card kpi-card">
-          <span className="kpi-card__label">Rejected</span>
-          <span className="kpi-card__value">{stats.rejectedCount}</span>
-          <span className="kpi-card__sub">Excluded from averages</span>
-        </article>
-      </section>
-
-      {/* Per-Set A-D Breakdown */}
-      <section className="glass-card exams-card" aria-label="Answer key sets breakdown">
-        <div>
-          <h3 className="exams-card__title">Sets A–D Breakdown</h3>
-          <p className="exams-card__sub">
-            Configured answer keys and non-rejected submission counts per set.
-          </p>
+        {/* Exam Detail Tab Bar (Overview | Scan & Upload | Results [Phase 5]) */}
+        <div
+          className="set-tabs exam-detail-tabs"
+          role="tablist"
+          aria-label="Exam sections"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isScanTab}
+            className={`set-tab-btn${!isScanTab ? " set-tab-btn--active" : ""}`}
+            onClick={() => navigateTo(`/exams/${exam.id}`)}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isScanTab}
+            className={`set-tab-btn${isScanTab ? " set-tab-btn--active" : ""}`}
+            onClick={() => navigateTo(`/exams/${exam.id}?tab=scan`)}
+          >
+            Scan &amp; Upload
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            disabled
+            aria-disabled="true"
+            title={PHASE_HINTS.RESULTS_VIEW}
+            className="set-tab-btn set-tab-btn--disabled"
+          >
+            Results (Phase 5)
+          </button>
         </div>
+      </section>
 
-        <div className="set-breakdown-grid">
-          {setBreakdown.map((item) => (
-            <div key={item.set} className="set-breakdown-card">
-              <div className="exams-card__header">
-                <strong>Set {item.set}</strong>
-                <span
-                  className={`pill ${item.isConfigured ? "pill-olive" : "pill-slate"}`}
-                >
-                  {item.isConfigured ? "Configured" : "Not configured"}
-                </span>
-              </div>
-              <span className="exams-card__sub">
-                {item.submissionCount}{" "}
-                {item.submissionCount === 1 ? "submission" : "submissions"}
+      {isScanTab ? (
+        <ScanUploadTab
+          exam={exam}
+          answerKeys={answerKeys}
+          mode={mode}
+          submissionsService={submissionsService}
+          scannerClient={scannerClient}
+          onSubmissionPersisted={handleSubmissionPersisted}
+        />
+      ) : (
+        <>
+          {/* Live Summary KPIs */}
+          <section className="kpi-strip" aria-label="Exam summary statistics">
+            <article className="glass-card kpi-card">
+              <span className="kpi-card__label">Total Submissions</span>
+              <span className="kpi-card__value">{stats.totalSubmissions}</span>
+              <span className="kpi-card__sub">{stats.gradedCount} graded</span>
+            </article>
+
+            <article className="glass-card kpi-card">
+              <span className="kpi-card__label">Average Score</span>
+              <span className="kpi-card__value">
+                {formatScorePct(stats.averageScorePct)}
               </span>
-              {item.updatedAt && (
-                <span className="kpi-card__sub">
-                  Updated {formatUtcDateLabel(item.updatedAt)} UTC
-                </span>
-              )}
+              <span className="kpi-card__sub">
+                {stats.averageScoreRaw !== null
+                  ? `${stats.averageScoreRaw} / ${exam.item_count} raw`
+                  : "No graded sheets yet"}
+              </span>
+            </article>
+
+            <article className="glass-card kpi-card">
+              <span className="kpi-card__label">Flagged</span>
+              <span className="kpi-card__value">{stats.flaggedCount}</span>
+              <span className="kpi-card__sub">Pending review</span>
+            </article>
+
+            <article className="glass-card kpi-card">
+              <span className="kpi-card__label">Rejected</span>
+              <span className="kpi-card__value">{stats.rejectedCount}</span>
+              <span className="kpi-card__sub">Excluded from averages</span>
+            </article>
+          </section>
+
+          {/* Per-Set A-D Breakdown */}
+          <section
+            className="glass-card exams-card"
+            aria-label="Answer key sets breakdown"
+          >
+            <div>
+              <h3 className="exams-card__title">Sets A–D Breakdown</h3>
+              <p className="exams-card__sub">
+                Configured answer keys and non-rejected submission counts per
+                set.
+              </p>
             </div>
-          ))}
-        </div>
-      </section>
 
-      {/* Phase 4 & Phase 5 Actions (Disabled with exact hints) */}
-      <section className="glass-card exams-card" aria-label="Scanning and export actions">
-        <div>
-          <h3 className="exams-card__title">Scanning, Review &amp; Exports</h3>
-          <p className="exams-card__sub">
-            Upcoming Phase 4 and Phase 5 actions for this exam.
-          </p>
-        </div>
+            <div className="set-breakdown-grid">
+              {setBreakdown.map((item) => (
+                <div key={item.set} className="set-breakdown-card">
+                  <div className="exams-card__header">
+                    <strong>Set {item.set}</strong>
+                    <span
+                      className={`pill ${item.isConfigured ? "pill-olive" : "pill-slate"}`}
+                    >
+                      {item.isConfigured ? "Configured" : "Not configured"}
+                    </span>
+                  </div>
+                  <span className="exams-card__sub">
+                    {item.submissionCount}{" "}
+                    {item.submissionCount === 1 ? "submission" : "submissions"}
+                  </span>
+                  {item.updatedAt && (
+                    <span className="kpi-card__sub">
+                      Updated {formatUtcDateLabel(item.updatedAt)} UTC
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
 
-        <div className="phase-actions-grid">
-          <div className="disabled-action-row">
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled
-              aria-disabled="true"
-              title={PHASE_HINTS.SCAN_UPLOAD}
-            >
-              Scan / Upload Sheets
-            </button>
-            <p className="phase-hint-text">{PHASE_HINTS.SCAN_UPLOAD}</p>
-          </div>
+          {/* Phase 5 Actions (Disabled with exact hints) */}
+          <section
+            className="glass-card exams-card"
+            aria-label="Scanning and export actions"
+          >
+            <div>
+              <h3 className="exams-card__title">
+                Scanning, Review &amp; Exports
+              </h3>
+              <p className="exams-card__sub">
+                Scan sheets now or review upcoming Phase 5 actions for this
+                exam.
+              </p>
+            </div>
 
-          <div className="disabled-action-row">
-            <button
-              type="button"
-              className="btn btn-white btn-sm"
-              disabled
-              aria-disabled="true"
-              title={PHASE_HINTS.REVIEW_QUEUE}
-            >
-              Review Queue
-            </button>
-            <p className="phase-hint-text">{PHASE_HINTS.REVIEW_QUEUE}</p>
-          </div>
+            <div className="phase-actions-grid">
+              <div className="disabled-action-row">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={!isDesktop}
+                  aria-disabled={!isDesktop}
+                  title={
+                    isDesktop
+                      ? "Open Scan & Upload tab"
+                      : PHASE_HINTS.SCAN_DESKTOP_ONLY
+                  }
+                  onClick={() => {
+                    if (isDesktop) {
+                      navigateTo(`/exams/${exam.id}?tab=scan`);
+                    }
+                  }}
+                >
+                  Scan / Upload Sheets
+                </button>
+                {!isDesktop && (
+                  <p className="phase-hint-text">
+                    {PHASE_HINTS.SCAN_DESKTOP_ONLY}
+                  </p>
+                )}
+              </div>
 
-          <div className="disabled-action-row">
-            <button
-              type="button"
-              className="btn btn-white btn-sm"
-              disabled
-              aria-disabled="true"
-              title={PHASE_HINTS.CSV_EXPORT}
-            >
-              Export Results CSV
-            </button>
-            <p className="phase-hint-text">{PHASE_HINTS.CSV_EXPORT}</p>
-          </div>
+              <div className="disabled-action-row">
+                <button
+                  type="button"
+                  className="btn btn-white btn-sm"
+                  disabled
+                  aria-disabled="true"
+                  title={PHASE_HINTS.RESULTS_VIEW}
+                >
+                  Results &amp; Sheet Overlays
+                </button>
+                <p className="phase-hint-text">{PHASE_HINTS.RESULTS_VIEW}</p>
+              </div>
 
-          <div className="disabled-action-row">
-            <button
-              type="button"
-              className="btn btn-white btn-sm"
-              disabled
-              aria-disabled="true"
-              title={PHASE_HINTS.PDF_EXPORT}
-            >
-              Export Marked PDFs
-            </button>
-            <p className="phase-hint-text">{PHASE_HINTS.PDF_EXPORT}</p>
-          </div>
+              <div className="disabled-action-row">
+                <button
+                  type="button"
+                  className="btn btn-white btn-sm"
+                  disabled
+                  aria-disabled="true"
+                  title={PHASE_HINTS.REVIEW_QUEUE}
+                >
+                  Review Queue
+                </button>
+                <p className="phase-hint-text">{PHASE_HINTS.REVIEW_QUEUE}</p>
+              </div>
 
-          <div className="disabled-action-row">
-            <button
-              type="button"
-              className="btn btn-danger-soft btn-sm"
-              disabled
-              aria-disabled="true"
-              title={PHASE_HINTS.PHOTO_CLEANUP}
-            >
-              Clear Exam Photos
-            </button>
-            <p className="phase-hint-text">{PHASE_HINTS.PHOTO_CLEANUP}</p>
-          </div>
-        </div>
-      </section>
+              <div className="disabled-action-row">
+                <button
+                  type="button"
+                  className="btn btn-white btn-sm"
+                  disabled
+                  aria-disabled="true"
+                  title={PHASE_HINTS.CSV_EXPORT}
+                >
+                  Export Results CSV
+                </button>
+                <p className="phase-hint-text">{PHASE_HINTS.CSV_EXPORT}</p>
+              </div>
+
+              <div className="disabled-action-row">
+                <button
+                  type="button"
+                  className="btn btn-white btn-sm"
+                  disabled
+                  aria-disabled="true"
+                  title={PHASE_HINTS.PDF_EXPORT}
+                >
+                  Export Marked PDFs
+                </button>
+                <p className="phase-hint-text">{PHASE_HINTS.PDF_EXPORT}</p>
+              </div>
+
+              <div className="disabled-action-row">
+                <button
+                  type="button"
+                  className="btn btn-danger-soft btn-sm"
+                  disabled
+                  aria-disabled="true"
+                  title={PHASE_HINTS.PHOTO_CLEANUP}
+                >
+                  Clear Exam Photos
+                </button>
+                <p className="phase-hint-text">{PHASE_HINTS.PHOTO_CLEANUP}</p>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }
