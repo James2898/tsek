@@ -7,7 +7,7 @@ import type { Database } from "@/services/database.types";
 
 export interface SupabaseEnv {
   readonly VITE_SUPABASE_URL?: string;
-  readonly VITE_SUPABASE_ANON_KEY?: string;
+  readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
 export type TypedSupabaseClient = SupabaseClient<Database>;
@@ -36,18 +36,18 @@ export function resolveSupabaseConfig(env?: SupabaseEnv): {
 } {
   const source: SupabaseEnv = env ?? {
     VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
-    VITE_SUPABASE_ANON_KEY: import.meta.env.VITE_SUPABASE_ANON_KEY,
+    VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   };
 
   const url = readEnvValue(source, "VITE_SUPABASE_URL");
-  const anonKey = readEnvValue(source, "VITE_SUPABASE_ANON_KEY");
+  const anonKey = readEnvValue(source, "VITE_SUPABASE_PUBLISHABLE_KEY");
 
   const missingVars: string[] = [];
   if (!url) {
     missingVars.push("VITE_SUPABASE_URL");
   }
   if (!anonKey) {
-    missingVars.push("VITE_SUPABASE_ANON_KEY");
+    missingVars.push("VITE_SUPABASE_PUBLISHABLE_KEY");
   }
 
   if (missingVars.length > 0) {

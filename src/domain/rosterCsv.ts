@@ -2,6 +2,7 @@ import type { StudentInsert, StudentRow, StudentUpdate } from "@/services/databa
 import { validateStudentInput, type ValidationIssueCode } from "@/services/schemaValidators";
 
 export const ROSTER_CSV_PREVIEW_LIMIT = 5 as const;
+export const ROSTER_CSV_MAX_BYTES = 2_097_152 as const;
 
 export type RosterCsvEncoding = "utf-8" | "windows-1252";
 export type RosterTargetField = "name" | "section" | "qr_value";

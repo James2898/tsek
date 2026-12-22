@@ -37,7 +37,7 @@ describe.runIf(hasAnonSupabaseTestEnv)("RED-2 (Anon): Live Supabase Table & Stor
     anonClient = createSupabaseClient(
       {
         VITE_SUPABASE_URL: liveUrl,
-        VITE_SUPABASE_ANON_KEY: liveAnonKey,
+        VITE_SUPABASE_PUBLISHABLE_KEY: liveAnonKey,
       },
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
@@ -116,7 +116,7 @@ describe.runIf(hasLiveSupabaseTestEnv)(
     beforeAll(async () => {
       const env = {
         VITE_SUPABASE_URL: liveUrl,
-        VITE_SUPABASE_ANON_KEY: liveAnonKey,
+        VITE_SUPABASE_PUBLISHABLE_KEY: liveAnonKey,
       };
 
       adminClient = createClient<Database>(liveUrl, liveServiceRoleKey, {

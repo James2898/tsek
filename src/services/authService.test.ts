@@ -132,7 +132,7 @@ describe("authService", () => {
 
     it("returns AUTH_CONFIG_ERROR when no client is injected and env vars are missing", async () => {
       vi.stubEnv("VITE_SUPABASE_URL", "");
-      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+      vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
       resetSupabaseClientForTests();
 
       const service = createAuthService();
@@ -254,7 +254,7 @@ describe("authService", () => {
 
     it("returns AUTH_CONFIG_ERROR when client cannot be resolved", async () => {
       vi.stubEnv("VITE_SUPABASE_URL", "");
-      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+      vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
       resetSupabaseClientForTests();
 
       const service = createAuthService();
@@ -269,7 +269,7 @@ describe("authService", () => {
   describe("probeReachability", () => {
     it("probes /auth/v1/health with apikey header and classifies 200 vs 503", async () => {
       vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co/");
-      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "test-anon-key");
+      vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "test-anon-key");
 
       const fetchFn = vi
         .fn<typeof fetch>()
@@ -301,7 +301,7 @@ describe("authService", () => {
     it("aborts and classifies timeout as PAUSED_OR_UNREACHABLE", async () => {
       vi.useFakeTimers();
       vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
-      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "test-anon-key");
+      vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "test-anon-key");
 
       const fetchFn = vi.fn<typeof fetch>((_input, init) => {
         return new Promise<Response>((_resolve, reject) => {
@@ -328,7 +328,7 @@ describe("authService", () => {
 
     it("falls back to injected client getSession when Supabase env config is missing", async () => {
       vi.stubEnv("VITE_SUPABASE_URL", "");
-      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+      vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
 
       const fake = createFakeSupabaseClient({
         getSession: vi
@@ -355,7 +355,7 @@ describe("authService", () => {
 
     it("returns AUTH_CONFIG_ERROR when neither env config nor mock client is provided", async () => {
       vi.stubEnv("VITE_SUPABASE_URL", "");
-      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+      vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
       resetSupabaseClientForTests();
 
       const service = createAuthService();
@@ -383,7 +383,7 @@ describe("authService", () => {
       expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
 
       vi.stubEnv("VITE_SUPABASE_URL", "");
-      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+      vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
       resetSupabaseClientForTests();
       const unconfigured = createAuthService();
       const noopUnsub = unconfigured.onAuthStateChange(vi.fn());

@@ -26,7 +26,7 @@ describe.runIf(hasLiveSupabaseTestEnv)(
       teacherClient = createSupabaseClient(
         {
           VITE_SUPABASE_URL: liveUrl,
-          VITE_SUPABASE_ANON_KEY: liveAnonKey,
+          VITE_SUPABASE_PUBLISHABLE_KEY: liveAnonKey,
         },
         { auth: { persistSession: false, autoRefreshToken: false } },
       );
