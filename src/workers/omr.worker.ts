@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 
+import opencvJsUrl from "@techstark/opencv-js/dist/opencv.js?url";
 import zxingReaderWasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import {
   OMR_PROTOCOL_VERSION,
@@ -16,15 +17,14 @@ import {
 } from "@/workers/imageDecoder";
 import {
   runOmrPipeline,
-  type DeletableMat,
   type PipelineRgbaInput,
 } from "@/workers/omrPipeline";
+import {
+  loadOpenCvFromUrl,
+  type LoadedOpenCv,
+} from "@/workers/opencvLoader";
 
 const workerScope = self as unknown as DedicatedWorkerGlobalScope;
-
-interface LoadedOpenCv {
-  Mat?: new () => DeletableMat;
-}
 
 let cvInstance: LoadedOpenCv | null = null;
 let zxingReadBarcodes:
@@ -35,6 +35,7 @@ let zxingReadBarcodes:
   | null = null;
 let isReady = false;
 let cacheUsedFlag = false;
+let initPromise: Promise<void> | null = null;
 const canceledJobs = new Set<string>();
 
 function postOutbound(
@@ -74,121 +75,115 @@ async function initEngine(
   layout: unknown,
   customZxingWasmUrl?: string,
 ): Promise<void> {
-  const startedAt = performance.now();
+  if (initPromise) {
+    return initPromise;
+  }
 
-  postOutbound({
-    type: "engine:loading",
-    protocolVersion: OMR_PROTOCOL_VERSION,
-    requestId,
-    stage: "layout",
-    progressPct: 10,
-    message: "Validating sheet layout geometry…",
+  const run = (async () => {
+    const startedAt = performance.now();
+
+    postOutbound({
+      type: "engine:loading",
+      protocolVersion: OMR_PROTOCOL_VERSION,
+      requestId,
+      stage: "layout",
+      progressPct: 10,
+      message: "Validating sheet layout geometry…",
+    });
+
+    const validation = validateZg60Layout(layout);
+    if (!validation.ok) {
+      postOutbound({
+        type: "engine:error",
+        protocolVersion: OMR_PROTOCOL_VERSION,
+        requestId,
+        code: "LAYOUT_INVALID",
+        message: validation.errors.join("; "),
+        retryable: false,
+      });
+      return;
+    }
+
+    try {
+      if (!cvInstance) {
+        postOutbound({
+          type: "engine:loading",
+          protocolVersion: OMR_PROTOCOL_VERSION,
+          requestId,
+          stage: "opencv",
+          progressPct: 35,
+          message: "Loading OpenCV computer vision engine…",
+        });
+
+        await warmCacheAsset(opencvJsUrl);
+        cvInstance = await loadOpenCvFromUrl(opencvJsUrl);
+      }
+
+      if (!zxingReadBarcodes) {
+        postOutbound({
+          type: "engine:loading",
+          protocolVersion: OMR_PROTOCOL_VERSION,
+          requestId,
+          stage: "zxing",
+          progressPct: 75,
+          message: "Loading ZXing QR decoder…",
+        });
+
+        const wasmUrl = customZxingWasmUrl ?? zxingReaderWasmUrl;
+        cacheUsedFlag = await warmCacheAsset(wasmUrl);
+
+        const zxing = await import("zxing-wasm/reader");
+        await zxing.prepareZXingModule({
+          overrides: {
+            locateFile: (path: string) =>
+              path.endsWith(".wasm") ? wasmUrl : path,
+          },
+          fireImmediately: true,
+        });
+
+        zxingReadBarcodes = async (imageData, opts) => {
+          const res = await zxing.readBarcodes(imageData, {
+            formats: ["QRCode"],
+            tryHarder: opts?.tryHarder ?? true,
+            maxNumberOfSymbols: opts?.maxNumberOfSymbols ?? 1,
+          });
+          return res;
+        };
+      }
+
+      isReady = true;
+      postOutbound({
+        type: "engine:ready",
+        protocolVersion: OMR_PROTOCOL_VERSION,
+        requestId,
+        opencvReady: true,
+        zxingReady: true,
+        cacheUsed: cacheUsedFlag,
+        loadMs: Math.round(performance.now() - startedAt),
+      });
+    } catch (err) {
+      const msg =
+        typeof err === "object" &&
+        err !== null &&
+        typeof (err as { message?: unknown }).message === "string"
+          ? (err as { message: string }).message
+          : "Failed to initialize OMR WASM engine.";
+      postOutbound({
+        type: "engine:error",
+        protocolVersion: OMR_PROTOCOL_VERSION,
+        requestId,
+        code: "WASM_LOAD_FAILED",
+        message: msg,
+        retryable: true,
+      });
+    }
+  })();
+
+  initPromise = run.finally(() => {
+    initPromise = null;
   });
 
-  const validation = validateZg60Layout(layout);
-  if (!validation.ok) {
-    postOutbound({
-      type: "engine:error",
-      protocolVersion: OMR_PROTOCOL_VERSION,
-      requestId,
-      code: "LAYOUT_INVALID",
-      message: validation.errors.join("; "),
-      retryable: false,
-    });
-    return;
-  }
-
-  try {
-    if (!cvInstance) {
-      postOutbound({
-        type: "engine:loading",
-        protocolVersion: OMR_PROTOCOL_VERSION,
-        requestId,
-        stage: "opencv",
-        progressPct: 35,
-        message: "Loading OpenCV computer vision engine…",
-      });
-
-      const cvModule = await import("@techstark/opencv-js");
-      const rawCv =
-        (cvModule as unknown as { default?: unknown }).default ?? cvModule;
-      if (rawCv && typeof (rawCv as PromiseLike<unknown>).then === "function") {
-        cvInstance = (await (rawCv as Promise<LoadedOpenCv>)) ?? {};
-      } else if (
-        rawCv &&
-        typeof rawCv === "object" &&
-        "onRuntimeInitialized" in rawCv &&
-        !(rawCv as { Mat?: unknown }).Mat
-      ) {
-        cvInstance = await new Promise<LoadedOpenCv>((resolve) => {
-          const mod = rawCv as LoadedOpenCv & {
-            onRuntimeInitialized?: () => void;
-          };
-          mod.onRuntimeInitialized = () => resolve(mod);
-        });
-      } else {
-        cvInstance = (rawCv as LoadedOpenCv) ?? {};
-      }
-    }
-
-    if (!zxingReadBarcodes) {
-      postOutbound({
-        type: "engine:loading",
-        protocolVersion: OMR_PROTOCOL_VERSION,
-        requestId,
-        stage: "zxing",
-        progressPct: 75,
-        message: "Loading ZXing QR decoder…",
-      });
-
-      const wasmUrl = customZxingWasmUrl ?? zxingReaderWasmUrl;
-      cacheUsedFlag = await warmCacheAsset(wasmUrl);
-
-      const zxing = await import("zxing-wasm/reader");
-      await zxing.prepareZXingModule({
-        overrides: {
-          locateFile: (path: string) =>
-            path.endsWith(".wasm") ? wasmUrl : path,
-        },
-        fireImmediately: true,
-      });
-
-      zxingReadBarcodes = async (imageData, opts) => {
-        const res = await zxing.readBarcodes(imageData, {
-          formats: ["QRCode"],
-          tryHarder: opts?.tryHarder ?? true,
-          maxNumberOfSymbols: opts?.maxNumberOfSymbols ?? 1,
-        });
-        return res;
-      };
-    }
-
-    isReady = true;
-    postOutbound({
-      type: "engine:ready",
-      protocolVersion: OMR_PROTOCOL_VERSION,
-      requestId,
-      opencvReady: true,
-      zxingReady: true,
-      cacheUsed: cacheUsedFlag,
-      loadMs: Math.round(performance.now() - startedAt),
-    });
-  } catch (err) {
-    const msg =
-      typeof err === "object" &&
-      err !== null &&
-      typeof (err as { message?: unknown }).message === "string"
-        ? (err as { message: string }).message
-        : "Failed to initialize OMR WASM engine.";
-    postOutbound({
-      type: "engine:error",
-      protocolVersion: OMR_PROTOCOL_VERSION,
-      requestId,
-      code: "WASM_LOAD_FAILED",
-      message: msg,
-      retryable: true,
-    });
-  }
+  return initPromise;
 }
 
 const workerHeicDecoder: HeicDecodeAdapter = async (bytes: Uint8Array) => {
