@@ -6,10 +6,10 @@
 ## Git & PR Workflow
 - **Remote push authorization:** Never run `git push` without explicit user permission. Stage and commit locally only until the user verifies and approves pushing.
 - **Branch & PR target:** Default feature/fix PR target is `develop`. Releases promote `develop` → `main` via PR on GitHub. Never merge feature branches directly into local `main` or `develop` unless explicitly instructed.
-- **Branch before editing:** Request branch approval and switch to `<type>/<slug>` (e.g. `feature/p1-1-supabase-schema`, `fix/...`) before editing tracked files or spawning `@requirements-engineer` / `@task-logger` (which write `tasks/pending/` and `tasks/TASK-*.md`).
+- **Branch before editing:** When `/project-manager` is invoked on a clean, up-to-date `develop`, immediately run `git fetch origin --prune` and `git checkout -b <type>/<slug>` (e.g. `feature/p3-exams-keys-scoring`, `fix/...`) before spawning `@requirements-engineer` or `@task-logger` (commits and `git push` still require explicit user approval). Outside `/project-manager`, request branch approval first.
 - **Scope isolation:** Stage only files belonging to the active task. Never run `git checkout -- <file>`, `git restore`, or `git clean` on files you did not modify in the current session.
 - **PR creation & merge:** Always assign PRs with `--assignee James2898` and merge using merge commits (`--merge`), never squash (`--squash`).
-- **PR descriptions (`gh` CLI):** Prefer `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>` over `gh pr edit` (avoids deprecated GraphQL `projectCards` errors). Include a Mermaid `Before vs. After` diagram and per-case unit + live verification evidence tables.
+- **PR descriptions (`gh` CLI):** Prefer `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>` over `gh pr edit` (avoids deprecated GraphQL `projectCards` errors). Include a concise Plain Explanation, a Mermaid `Before vs. After` diagram, and per-case unit + live verification evidence tables.
 - **Post-PR retro:** Immediately after creating a PR (before merging), offer or run `/retro` so session friction is captured while context is fresh.
 - **Worktree hygiene:** Run `git fetch origin --prune` before editing in a worktree, symlink `node_modules` from the primary repo root (`$(git rev-parse --git-common-dir | sed 's/\/\.git$//')/node_modules`), and check `git diff develop...<branch> --name-only` after worktree agents return.
 
@@ -28,6 +28,7 @@
 
 ## Visual Previews & Device Verification
 - **Preview before locking UI changes:** Render interactive HTML mockups or start the Vite dev server bound to `0.0.0.0` (`--host`) and always provide both **Local** (`http://localhost:<port>`) and **Network** (`http://<LAN-IP>:<port>`) URLs for testing on desktop and mobile devices.
+- **Fresh Vite instance after subagent edits:** Restart any long-running `npm run dev:host` daemon (or use a fresh isolated port for `@live-verifier`) after subagent edits so stale in-memory transforms are never served.
 - **Desktop vs. Mobile gating:** Gate scanning/upload/PDF-building by pointer/platform capability (`!isMobileDevice`), never viewport width alone, so split-screen desktop windows stay functional.
 
 ## Engineering Guardrails (Stack-Specific)

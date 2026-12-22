@@ -3,6 +3,8 @@ import type { NavItemId } from "@/lib/navigation";
 export const LOGIN_ROUTE = "/login" as const;
 export const DEFAULT_AUTHENTICATED_ROUTE = "/exams" as const;
 
+export type ExamRouteView = "list" | "new" | "detail" | "keys";
+
 export type RouteLocationTarget =
   | {
       readonly kind: "login";
@@ -14,12 +16,16 @@ export type RouteLocationTarget =
       readonly pathname: string;
       readonly navId: NavItemId;
       readonly examId: string | null;
+      readonly examView: ExamRouteView | null;
+      readonly tab: string | null;
       readonly needsCanonicalReplace: boolean;
     };
 
 const SYNTHETIC_ORIGIN = "https://tsek.invalid";
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/;
+const EXAM_NEW_ROUTE = "/exams/new";
+const EXAM_KEYS_ROUTE_REGEX = /^\/exams\/([^/]+)\/keys$/;
 const DYNAMIC_EXAM_ROUTE_REGEX = /^\/exams\/([^/]+)$/;
 
 const NAV_TO_PATH_MAP: ReadonlyMap<NavItemId, string> = new Map<
@@ -125,6 +131,7 @@ export function parseLocationRoute(
 ): RouteLocationTarget {
   const normalized = normalizePathname(pathname);
 
+  // 1. /login
   if (normalized === LOGIN_ROUTE) {
     const params = new URLSearchParams(search);
     const redirectTo = validateRedirectTo(
@@ -138,6 +145,7 @@ export function parseLocationRoute(
     };
   }
 
+  // 2. Static routes
   const staticNav = PATH_TO_NAV_MAP.get(normalized);
   if (staticNav !== undefined) {
     return {
@@ -145,26 +153,63 @@ export function parseLocationRoute(
       pathname: normalized,
       navId: staticNav,
       examId: null,
+      examView: staticNav === "exams" ? "list" : null,
+      tab: null,
       needsCanonicalReplace: pathname !== normalized,
     };
   }
 
+  // 3. /exams/new
+  if (normalized === EXAM_NEW_ROUTE) {
+    return {
+      kind: "workspace",
+      pathname: normalized,
+      navId: "exams",
+      examId: null,
+      examView: "new",
+      tab: null,
+      needsCanonicalReplace: pathname !== normalized,
+    };
+  }
+
+  // 4. /exams/:id/keys
+  const keysMatch = EXAM_KEYS_ROUTE_REGEX.exec(normalized);
+  if (keysMatch && keysMatch[1]) {
+    return {
+      kind: "workspace",
+      pathname: normalized,
+      navId: "exam",
+      examId: keysMatch[1],
+      examView: "keys",
+      tab: null,
+      needsCanonicalReplace: pathname !== normalized,
+    };
+  }
+
+  // 5. /exams/:id (optional ?tab=)
   const examMatch = DYNAMIC_EXAM_ROUTE_REGEX.exec(normalized);
   if (examMatch && examMatch[1]) {
+    const params = new URLSearchParams(search);
+    const rawTab = params.get("tab")?.trim() ?? "";
     return {
       kind: "workspace",
       pathname: normalized,
       navId: "exam",
       examId: examMatch[1],
+      examView: "detail",
+      tab: rawTab.length > 0 ? rawTab : null,
       needsCanonicalReplace: pathname !== normalized,
     };
   }
 
+  // 6. Fallback -> /exams
   return {
     kind: "workspace",
     pathname: DEFAULT_AUTHENTICATED_ROUTE,
     navId: "exams",
     examId: null,
+    examView: "list",
+    tab: null,
     needsCanonicalReplace: true,
   };
 }
