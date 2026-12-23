@@ -13,6 +13,7 @@ import {
   formatScorePct,
   formatUtcDateLabel,
 } from "@/domain/examViewHelpers";
+import { formatPdfClearedTooltip } from "@/domain/pdfExportHelpers";
 import { useAuth } from "@/hooks/useAuth";
 import type { DeviceMode } from "@/lib/deviceMode";
 import { navigateTo } from "@/lib/router";
@@ -526,39 +527,65 @@ export function ExamDetailScreen({
                 <button
                   type="button"
                   className="btn btn-white btn-sm"
-                  disabled
-                  aria-disabled="true"
-                  title={PHASE_HINTS.CSV_EXPORT}
+                  title="Open Results tab to export CSV"
+                  onClick={() => navigateTo(`/exams/${exam.id}?tab=results`)}
                 >
                   Export Results CSV
                 </button>
-                <p className="phase-hint-text">{PHASE_HINTS.CSV_EXPORT}</p>
               </div>
 
               <div className="disabled-action-row">
                 <button
                   type="button"
                   className="btn btn-white btn-sm"
-                  disabled
-                  aria-disabled="true"
-                  title={PHASE_HINTS.PDF_EXPORT}
+                  disabled={!isDesktop || exam.photos_cleared_at !== null}
+                  aria-disabled={!isDesktop || exam.photos_cleared_at !== null}
+                  title={
+                    !isDesktop
+                      ? PHASE_HINTS.SCAN_DESKTOP_ONLY
+                      : exam.photos_cleared_at !== null
+                        ? formatPdfClearedTooltip(exam.photos_cleared_at)
+                        : "Open Results tab to compile Marked PDFs"
+                  }
+                  onClick={() => {
+                    if (isDesktop && exam.photos_cleared_at === null) {
+                      navigateTo(`/exams/${exam.id}?tab=results`);
+                    }
+                  }}
                 >
                   Export Marked PDFs
                 </button>
-                <p className="phase-hint-text">{PHASE_HINTS.PDF_EXPORT}</p>
+                {!isDesktop && (
+                  <p className="phase-hint-text">
+                    {PHASE_HINTS.SCAN_DESKTOP_ONLY}
+                  </p>
+                )}
               </div>
 
               <div className="disabled-action-row">
                 <button
                   type="button"
                   className="btn btn-danger-soft btn-sm"
-                  disabled
-                  aria-disabled="true"
-                  title={PHASE_HINTS.PHOTO_CLEANUP}
+                  disabled={!isDesktop}
+                  aria-disabled={!isDesktop}
+                  title={
+                    isDesktop
+                      ? "Manage storage & clear exam photos in Settings"
+                      : PHASE_HINTS.SCAN_DESKTOP_ONLY
+                  }
+                  onClick={() => {
+                    if (isDesktop) {
+                      navigateTo("/settings");
+                    }
+                  }}
                 >
                   Clear Exam Photos
                 </button>
-                <p className="phase-hint-text">{PHASE_HINTS.PHOTO_CLEANUP}</p>
+                {!isDesktop && (
+                  <p className="phase-hint-text">
+                    {PHASE_HINTS.SCAN_DESKTOP_ONLY}
+                  </p>
+                )}
               </div>
             </div>
           </section>

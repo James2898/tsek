@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MarkedSheetDrawer } from "@/components/MarkedSheetDrawer";
 import { PausedDbBanner } from "@/components/PausedDbBanner";
 import {
+  buildExamResultsCsv,
+  downloadBlobWithScopedUrl,
+  sanitizeExportFilename,
+} from "@/domain/csvExport";
+import {
   EMPTY_STUDENTS,
   PHASE_HINTS,
   computeExamDetailStats,
@@ -9,6 +14,11 @@ import {
   formatUtcTimestampLabel,
 } from "@/domain/examViewHelpers";
 import { computeAbsentStudents } from "@/domain/markedSheetOverlay";
+import {
+  formatPdfClearedTooltip,
+  sortEligibleSubmissionsForExport,
+} from "@/domain/pdfExportHelpers";
+import { DEFAULT_ZG60_LAYOUT } from "@/domain/zg60Layout";
 import { useAuth } from "@/hooks/useAuth";
 import type { DeviceMode } from "@/lib/deviceMode";
 import { navigateTo } from "@/lib/router";
@@ -18,7 +28,14 @@ import type {
   StudentRow,
   SubmissionRow,
 } from "@/services/database.types";
+import {
+  createPdfExportClient,
+  downloadSubmissionJpegsForPdf,
+  type DownloadWarpedJpegFn,
+  type PdfExportClient,
+} from "@/services/pdfExportClient";
 import type { SubmissionsService } from "@/services/submissionsService";
+import type { TypedSupabaseClient } from "@/services/supabaseClient";
 
 export interface ExamResultsTabProps {
   readonly exam: ExamRow;
@@ -26,6 +43,9 @@ export interface ExamResultsTabProps {
   readonly submissions: readonly SubmissionRow[];
   readonly mode: DeviceMode;
   readonly submissionsService: SubmissionsService;
+  readonly client?: TypedSupabaseClient;
+  readonly pdfExportClientFactory?: () => PdfExportClient;
+  readonly downloadWarpedJpeg?: DownloadWarpedJpegFn;
   readonly modalContainer?: HTMLElement | null;
   readonly onDrawerOpenChange?: (open: boolean) => void;
 }
@@ -38,6 +58,9 @@ export function ExamResultsTab({
   submissions,
   mode,
   submissionsService,
+  client,
+  pdfExportClientFactory,
+  downloadWarpedJpeg,
   modalContainer,
   onDrawerOpenChange,
 }: ExamResultsTabProps) {
@@ -55,9 +78,37 @@ export function ExamResultsTab({
     string | null
   >(null);
 
+  // PDF Export state
+  const [isBuildingPdf, setIsBuildingPdf] = useState(false);
+  const [pdfProgressText, setPdfProgressText] = useState<string | null>(null);
+  const [pdfWarningMessage, setPdfWarningMessage] = useState<string | null>(
+    null,
+  );
+  const [pdfErrorMessage, setPdfErrorMessage] = useState<string | null>(null);
+  const [pdfPausedDb, setPdfPausedDb] = useState(false);
+
   const triggerRef = useRef<HTMLElement | null>(null);
   const rosterAttemptRef = useRef(0);
   const isMountedRef = useRef(true);
+  const pdfClientRef = useRef<PdfExportClient | null>(null);
+  const pdfInFlightRef = useRef(false);
+  const pdfAttemptIdRef = useRef(0);
+
+  // BUG-016: Create & dispose owned worker client inside the SAME useEffect (StrictMode safe)
+  useEffect(() => {
+    const ownedClient = pdfExportClientFactory
+      ? pdfExportClientFactory()
+      : createPdfExportClient();
+    pdfClientRef.current = ownedClient;
+    return () => {
+      pdfAttemptIdRef.current += 1;
+      pdfInFlightRef.current = false;
+      ownedClient.dispose();
+      if (pdfClientRef.current === ownedClient) {
+        pdfClientRef.current = null;
+      }
+    };
+  }, [pdfExportClientFactory]);
 
   const loadRoster = useCallback(
     async (options?: { readonly isRetry?: boolean }) => {
@@ -122,8 +173,16 @@ export function ExamResultsTab({
     return map;
   }, [students]);
 
+  const eligibleSubmissions = useMemo(
+    () => sortEligibleSubmissionsForExport(submissions, studentById),
+    [submissions, studentById],
+  );
+
   const absentStudents = useMemo(
-    () => (includeAbsent ? computeAbsentStudents(students, submissions) : []),
+    () =>
+      includeAbsent
+        ? computeAbsentStudents(students, submissions)
+        : EMPTY_STUDENTS,
     [includeAbsent, students, submissions],
   );
 
@@ -164,6 +223,194 @@ export function ExamResultsTab({
     navigateTo(`/exams/${exam.id}?tab=review`);
   }, [exam.id, onDrawerOpenChange]);
 
+  const handleExportCsv = useCallback(() => {
+    if (rosterStatus !== "ready") {
+      return;
+    }
+    const result = buildExamResultsCsv({
+      exam,
+      students,
+      submissions,
+      includeAbsent,
+    });
+    const blob = new Blob([result.csvText], {
+      type: "text/csv;charset=utf-8",
+    });
+    downloadBlobWithScopedUrl(blob, result.filename);
+  }, [exam, includeAbsent, rosterStatus, students, submissions]);
+
+  const handleCancelPdf = useCallback(() => {
+    pdfAttemptIdRef.current += 1;
+    pdfClientRef.current?.cancelActive();
+    pdfInFlightRef.current = false;
+    setIsBuildingPdf(false);
+    setPdfProgressText(null);
+  }, []);
+
+  const handleExportPdf = useCallback(async () => {
+    // Synchronous guards: capability, roster readiness, cleared photos, empty submissions, in-flight mutex
+    if (
+      !isDesktop ||
+      rosterStatus !== "ready" ||
+      exam.photos_cleared_at !== null ||
+      eligibleSubmissions.length === 0 ||
+      pdfInFlightRef.current
+    ) {
+      return;
+    }
+
+    const pdfClient = pdfClientRef.current;
+    if (!pdfClient) {
+      return;
+    }
+
+    pdfInFlightRef.current = true;
+    const attemptId = ++pdfAttemptIdRef.current;
+    setIsBuildingPdf(true);
+    setPdfErrorMessage(null);
+    setPdfWarningMessage(null);
+    setPdfProgressText(
+      `Building PDF: 0 / ${eligibleSubmissions.length} pages…`,
+    );
+
+    try {
+      const dlRes = await downloadSubmissionJpegsForPdf({
+        client,
+        downloadWarpedJpeg,
+        entries: eligibleSubmissions,
+        isCancelled: () =>
+          !isMountedRef.current || attemptId !== pdfAttemptIdRef.current,
+      });
+
+      if (!isMountedRef.current || attemptId !== pdfAttemptIdRef.current) {
+        return;
+      }
+
+      if (!dlRes.ok) {
+        if (dlRes.error.code === "CANCELLED") {
+          return;
+        }
+        if (dlRes.error.code === "AUTH_REQUIRED") {
+          setPdfPausedDb(false);
+          reportAuthError(dlRes.error.rawError);
+          return;
+        }
+        if (dlRes.error.code === "PAUSED_OR_UNREACHABLE") {
+          setPdfPausedDb(true);
+          setPdfErrorMessage(dlRes.error.userMessage);
+          return;
+        }
+        setPdfPausedDb(false);
+        setPdfErrorMessage(dlRes.error.userMessage);
+        return;
+      }
+
+      setPdfPausedDb(false);
+
+      const buildRes = await pdfClient.buildPdf(
+        {
+          examTitle: exam.title,
+          itemCount: exam.item_count,
+          layout: DEFAULT_ZG60_LAYOUT,
+          answerKeys: answerKeys.map((k) => ({
+            set: k.set,
+            answers: k.answers,
+          })),
+          pages: dlRes.data.pages,
+        },
+        {
+          onProgress: (prog) => {
+            if (isMountedRef.current && attemptId === pdfAttemptIdRef.current) {
+              setPdfProgressText(prog.message);
+            }
+          },
+        },
+      );
+
+      if (!isMountedRef.current || attemptId !== pdfAttemptIdRef.current) {
+        return;
+      }
+
+      if (!buildRes.ok) {
+        if (
+          buildRes.error.code === "CANCELLED" ||
+          buildRes.error.code === "DISPOSED"
+        ) {
+          return;
+        }
+        setPdfErrorMessage(buildRes.error.userMessage);
+        return;
+      }
+
+      if (
+        buildRes.data.pageCount > 0 &&
+        buildRes.data.missingPhotoCount >= buildRes.data.pageCount
+      ) {
+        setPdfErrorMessage(
+          "All sheet photos for this exam are unavailable or corrupt. Use CSV export instead.",
+        );
+        return;
+      }
+
+      const pdfBlob = new Blob([buildRes.data.pdfBuffer], {
+        type: "application/pdf",
+      });
+      const filename = sanitizeExportFilename(
+        exam.title,
+        "pdf",
+        exam.created_at,
+      );
+      downloadBlobWithScopedUrl(pdfBlob, filename);
+
+      if (buildRes.data.missingPhotoCount > 0) {
+        const missing = buildRes.data.missingPhotoCount;
+        setPdfWarningMessage(
+          `${missing} ${missing === 1 ? "sheet had an unavailable photo and was" : "sheets had unavailable photos and were"} exported with placeholder pages.`,
+        );
+      }
+    } finally {
+      if (attemptId === pdfAttemptIdRef.current) {
+        pdfInFlightRef.current = false;
+        if (isMountedRef.current) {
+          setIsBuildingPdf(false);
+          setPdfProgressText(null);
+        }
+      }
+    }
+  }, [
+    answerKeys,
+    client,
+    downloadWarpedJpeg,
+    eligibleSubmissions,
+    exam.created_at,
+    exam.item_count,
+    exam.photos_cleared_at,
+    exam.title,
+    isDesktop,
+    reportAuthError,
+    rosterStatus,
+  ]);
+
+  const rosterNotReadyReason: string | null =
+    rosterStatus === "loading"
+      ? "Loading student roster…"
+      : rosterStatus !== "ready"
+        ? "Student roster could not be loaded. Retry loading the roster before exporting."
+        : null;
+
+  const isCsvDisabled = rosterNotReadyReason !== null;
+
+  const pdfDisabledReason: string | null = !isDesktop
+    ? PHASE_HINTS.SCAN_DESKTOP_ONLY
+    : exam.photos_cleared_at !== null
+      ? formatPdfClearedTooltip(exam.photos_cleared_at)
+      : rosterNotReadyReason !== null
+        ? rosterNotReadyReason
+        : eligibleSubmissions.length === 0
+          ? "No scanned sheets available to export."
+          : null;
+
+  const isPdfDisabled = pdfDisabledReason !== null || isBuildingPdf;
   const totalVisibleRows = submissions.length + absentStudents.length;
 
   return (
@@ -201,13 +448,13 @@ export function ExamResultsTab({
         </article>
       </section>
 
-      {/* Flagged Warning Banner */}
+      {/* AC-1 Pre-Export Review Warning Banner (Non-Blocking) */}
       {stats.flaggedCount > 0 && (
         <div className="alert-banner alert-amber" role="status">
           <span>
-            <strong>{stats.flaggedCount}</strong>{" "}
-            {stats.flaggedCount === 1 ? "submission has" : "submissions have"}{" "}
-            flagged items pending review.
+            {stats.flaggedCount === 1
+              ? "1 sheet still needs review — unresolved sheets will be marked in the export"
+              : `${stats.flaggedCount} sheets still need review — unresolved sheets will be marked in the export`}
           </span>
           {isDesktop ? (
             <button
@@ -222,6 +469,59 @@ export function ExamResultsTab({
               {PHASE_HINTS.REVIEW_DESKTOP_ONLY}
             </span>
           )}
+        </div>
+      )}
+
+      {/* PDF Progress Banner */}
+      {isBuildingPdf && pdfProgressText && (
+        <div
+          className="alert-banner alert-olive pdf-export-progress"
+          role="status"
+          aria-live="polite"
+        >
+          <span>{pdfProgressText}</span>
+          <button
+            type="button"
+            className="btn btn-white btn-sm"
+            onClick={handleCancelPdf}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* PDF Missing-Photo Partial Warning */}
+      {pdfWarningMessage && (
+        <div className="alert-banner alert-amber" role="status">
+          <span>{pdfWarningMessage}</span>
+          <button
+            type="button"
+            className="btn btn-white btn-sm"
+            onClick={() => setPdfWarningMessage(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* PDF Paused DB / Error Banner */}
+      {pdfPausedDb && (
+        <PausedDbBanner
+          isRetrying={isBuildingPdf}
+          onRetry={() => void handleExportPdf()}
+        />
+      )}
+
+      {!pdfPausedDb && pdfErrorMessage && (
+        <div className="alert-banner alert-danger" role="alert">
+          <span>{pdfErrorMessage}</span>
+          <button
+            type="button"
+            className="btn btn-white btn-sm"
+            onClick={() => setPdfErrorMessage(null)}
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -272,27 +572,34 @@ export function ExamResultsTab({
             <button
               type="button"
               className="btn btn-white btn-sm"
-              disabled
-              aria-disabled="true"
-              title={PHASE_HINTS.CSV_EXPORT}
+              disabled={isCsvDisabled}
+              aria-disabled={isCsvDisabled}
+              onClick={handleExportCsv}
+              title={
+                rosterNotReadyReason ?? "Download RFC 4180 UTF-8 CSV results"
+              }
             >
               Export Results CSV
             </button>
             <button
               type="button"
               className="btn btn-white btn-sm"
-              disabled
-              aria-disabled="true"
-              title={PHASE_HINTS.PDF_EXPORT}
+              disabled={isPdfDisabled}
+              aria-disabled={isPdfDisabled}
+              title={
+                pdfDisabledReason ??
+                "Compile and download marked answer sheets as PDF"
+              }
+              onClick={() => void handleExportPdf()}
             >
-              Export Marked PDFs
+              {isBuildingPdf ? "Building PDF…" : "Export Marked PDFs"}
             </button>
           </div>
         </div>
 
-        <p className="phase-hint-text">
-          CSV Export, Marked PDFs, and Photo Cleanup: {PHASE_HINTS.CSV_EXPORT}
-        </p>
+        {pdfDisabledReason && (
+          <p className="phase-hint-text">{pdfDisabledReason}</p>
+        )}
 
         {totalVisibleRows === 0 ? (
           <div className="exams-empty">

@@ -25,5 +25,10 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/workers/omr.worker.ts", "layouts/zg60.json", "src/vite-env.d.ts"]
+  "include": [
+    "src/workers/omr.worker.ts",
+    "src/workers/pdf.worker.ts",
+    "layouts/zg60.json",
+    "src/vite-env.d.ts"
+  ]
 }

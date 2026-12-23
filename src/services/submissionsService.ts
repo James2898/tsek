@@ -67,7 +67,9 @@ export type SubmissionsServiceErrorCode =
 export type StorageErrorStage =
   | "storage_upload"
   | "storage_signed_url"
-  | "storage_remove";
+  | "storage_remove"
+  | "storage_list"
+  | "storage_download";
 
 export type SubmissionsErrorStage =
   | "preflight"
@@ -367,7 +369,11 @@ export function classifyStorageError(
       ? "Your session has expired. Sign in again to view sheet images."
       : stage === "storage_remove"
         ? "Your session has expired. Sign in again to delete sheet images."
-        : "Your session has expired. Sign in again to upload sheets.";
+        : stage === "storage_list"
+          ? "Your session has expired. Sign in again to inspect storage usage."
+          : stage === "storage_download"
+            ? "Your session has expired. Sign in again to export marked PDFs."
+            : "Your session has expired. Sign in again to upload sheets.";
 
   if (effectiveStatus === 401 || /invalid jwt|jwt expired/i.test(message)) {
     return {
@@ -388,7 +394,11 @@ export function classifyStorageError(
       ? "You do not have permission to view sheet images."
       : stage === "storage_remove"
         ? "You do not have permission to delete sheet images from storage."
-        : "You do not have permission to upload sheet images.";
+        : stage === "storage_list"
+          ? "You do not have permission to inspect stored sheet photos."
+          : stage === "storage_download"
+            ? "You do not have permission to download sheet images for PDF export."
+            : "You do not have permission to upload sheet images.";
 
   if (
     effectiveStatus === 403 ||
@@ -492,7 +502,11 @@ export function classifyStorageError(
       ? "Unable to load warped sheet image. Please retry."
       : stage === "storage_remove"
         ? "Unable to delete old sheet image from storage. Please retry."
-        : "Unable to upload warped sheet image. Please retry.";
+        : stage === "storage_list"
+          ? "Unable to inspect stored sheet photos. Please retry."
+          : stage === "storage_download"
+            ? "Unable to download sheet image for PDF export. Please retry."
+            : "Unable to upload warped sheet image. Please retry.";
 
   return {
     code: "UNKNOWN_DB_ERROR",
@@ -612,7 +626,7 @@ function classifyPostgrestError(
   };
 }
 
-function isValidWarpedStoragePath(path: string): boolean {
+export function isValidWarpedStoragePath(path: string): boolean {
   const trimmed = path.trim();
   if (trimmed.length === 0) return false;
   if (trimmed.startsWith("/") || trimmed.includes("..") || trimmed.includes("\\")) {

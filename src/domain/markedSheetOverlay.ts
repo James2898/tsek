@@ -27,6 +27,119 @@ export const MARKED_SHEET_CHOICES: readonly AnswerChoice[] = [
   "D",
 ];
 
+export interface OverlayColorSpec {
+  readonly hex: string;
+  readonly rgb01: readonly [number, number, number];
+}
+
+/**
+ * Shared zero-DOM visual style constants consumed by BOTH `MarkedSheetView.tsx`
+ * and `src/workers/pdf.worker.ts` so screen overlays and exported PDFs stay identical.
+ */
+export const MARKED_SHEET_OVERLAY_STYLES = Object.freeze({
+  minRadiusPx: 8,
+  watermarkText: "NEEDS REVIEW",
+  watermarkAngleDeg: 32,
+  watermarkFontSizePx: 112,
+  watermarkColor: Object.freeze<OverlayColorSpec>({
+    hex: "#b85e00",
+    rgb01: [184 / 255, 94 / 255, 0],
+  }),
+  watermarkOpacity: 0.16,
+  correctFill: Object.freeze({
+    fillColor: Object.freeze<OverlayColorSpec>({
+      hex: "#58771e",
+      rgb01: [88 / 255, 119 / 255, 30 / 255],
+    }),
+    fillOpacity: 0.34,
+    strokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#476117",
+      rgb01: [71 / 255, 97 / 255, 23 / 255],
+    }),
+    strokeWidthPx: 3.5,
+  }),
+  wrongMark: Object.freeze({
+    fillColor: Object.freeze<OverlayColorSpec>({
+      hex: "#c0392b",
+      rgb01: [192 / 255, 57 / 255, 43 / 255],
+    }),
+    fillOpacity: 0.28,
+    strokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#c0392b",
+      rgb01: [192 / 255, 57 / 255, 43 / 255],
+    }),
+    strokeWidthPx: 3.5,
+    crossFactor: 0.55,
+    crossStrokeWidthPx: 3.2,
+  }),
+  keyOutline: Object.freeze({
+    strokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#476117",
+      rgb01: [71 / 255, 97 / 255, 23 / 255],
+    }),
+    strokeWidthPx: 3.5,
+    radiusOffsetPx: 2,
+  }),
+  blankKeyRing: Object.freeze({
+    strokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#c0392b",
+      rgb01: [192 / 255, 57 / 255, 43 / 255],
+    }),
+    strokeWidthPx: 3.5,
+    radiusOffsetPx: 2,
+  }),
+  multiAmber: Object.freeze({
+    fillColor: Object.freeze<OverlayColorSpec>({
+      hex: "#b85e00",
+      rgb01: [184 / 255, 94 / 255, 0],
+    }),
+    fillOpacity: 0.24,
+    strokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#b85e00",
+      rgb01: [184 / 255, 94 / 255, 0],
+    }),
+    strokeWidthPx: 3.5,
+    keyRingStrokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#476117",
+      rgb01: [71 / 255, 97 / 255, 23 / 255],
+    }),
+    keyRingStrokeWidthPx: 2.5,
+    keyRingRadiusOffsetPx: 4,
+  }),
+  detectedUngraded: Object.freeze({
+    fillColor: Object.freeze<OverlayColorSpec>({
+      hex: "#1b3644",
+      rgb01: [27 / 255, 54 / 255, 68 / 255],
+    }),
+    fillOpacity: 0.22,
+    strokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#1b3644",
+      rgb01: [27 / 255, 54 / 255, 68 / 255],
+    }),
+    strokeWidthPx: 3,
+  }),
+  lowConfidenceBorder: Object.freeze({
+    strokeColor: Object.freeze<OverlayColorSpec>({
+      hex: "#b85e00",
+      rgb01: [184 / 255, 94 / 255, 0],
+    }),
+    strokeWidthPx: 3.5,
+    dashArrayPx: Object.freeze([6, 4] as const),
+    radiusOffsetPx: 5,
+  }),
+  blankLabel: Object.freeze({
+    text: "BLANK",
+    color: Object.freeze<OverlayColorSpec>({
+      hex: "#c0392b",
+      rgb01: [192 / 255, 57 / 255, 43 / 255],
+    }),
+    fontSizePx: 13,
+    offsetLeftPx: 46,
+    offsetDownPx: 4,
+    minLeftPx: 4,
+  }),
+});
+
 export type MarkedItemState =
   | "correct"
   | "wrong"

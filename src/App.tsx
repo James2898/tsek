@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerKeyEditorScreen } from "@/components/AnswerKeyEditorScreen";
 import { AppShell } from "@/components/AppShell";
 import { AuthGuard } from "@/components/AuthGuard";
@@ -7,6 +7,7 @@ import { ExamCreateScreen } from "@/components/ExamCreateScreen";
 import { ExamDetailScreen } from "@/components/ExamDetailScreen";
 import { ExamsDashboardScreen } from "@/components/ExamsDashboardScreen";
 import { ReviewOverviewScreen } from "@/components/ReviewOverviewScreen";
+import { SettingsScreen } from "@/components/SettingsScreen";
 import { StudentsScreen } from "@/components/StudentsScreen";
 import { useAuth } from "@/hooks/useAuth";
 import { useDeviceMode } from "@/hooks/useDeviceMode";
@@ -25,11 +26,16 @@ import {
   createExamsService,
   type ExamsService,
 } from "@/services/examsService";
+import type { ScannerClient } from "@/services/scannerClient";
+import {
+  createStorageTtlService,
+  type AutoPurgeExamFailure,
+  type StorageTtlService,
+} from "@/services/storageTtlService";
 import {
   createStudentsService,
   type StudentsService,
 } from "@/services/studentsService";
-import type { ScannerClient } from "@/services/scannerClient";
 import {
   createSubmissionsService,
   type SubmissionsService,
@@ -42,6 +48,7 @@ export interface AppProps {
   readonly studentsService?: StudentsService;
   readonly examsService?: ExamsService;
   readonly submissionsService?: SubmissionsService;
+  readonly storageTtlService?: StorageTtlService;
   readonly scannerClient?: ScannerClient;
 }
 
@@ -59,7 +66,7 @@ const DEFAULT_SECTION_CONTENT: WorkspaceSectionContent = Object.freeze({
   badgeVariant: "pill-olive",
   description:
     "Select an exam from the Exams Dashboard to inspect results or configure Sets A–D answer keys.",
-  phaseNote: "Phase 3 Active",
+  phaseNote: "Phase 5 Active",
 });
 
 const WORKSPACE_SECTIONS_MAP = new Map<NavItemId, WorkspaceSectionContent>([
@@ -71,44 +78,40 @@ const WORKSPACE_SECTIONS_MAP = new Map<NavItemId, WorkspaceSectionContent>([
       badgeVariant: "pill-amber",
       description:
         "Resolve flagged bubbles, unreadable QR codes, and duplicate student sheets side-by-side on desktop.",
-      phaseNote: "Connects in Phase 5",
+      phaseNote: "Phase 5 Active",
     },
   ],
-  [
-    "exam",
-    DEFAULT_SECTION_CONTENT,
-  ],
-  [
-    "settings",
-    {
-      heading: "Settings & Storage",
-      badge: "30-Day Photo TTL",
-      badgeVariant: "pill-slate",
-      description:
-        "Track warped-sheet storage usage within the 1 GB free-tier quota and manage manual photo cleanup.",
-      phaseNote: "Connects in Phase 5",
-    },
-  ],
+  ["exam", DEFAULT_SECTION_CONTENT],
 ]);
+
+interface AutoPurgeNoticeState {
+  readonly message: string;
+  readonly failedExamIds: readonly string[];
+  readonly isRetrying: boolean;
+}
 
 function WorkspaceView({
   mode,
   isDesktop,
   client,
+  hasInjectedAuthService,
   studentsService,
   examsService,
   submissionsService,
+  storageTtlService,
   scannerClient,
 }: {
   readonly mode: DeviceMode;
   readonly isDesktop: boolean;
   readonly client?: TypedSupabaseClient;
+  readonly hasInjectedAuthService?: boolean;
   readonly studentsService?: StudentsService;
   readonly examsService?: ExamsService;
   readonly submissionsService?: SubmissionsService;
+  readonly storageTtlService?: StorageTtlService;
   readonly scannerClient?: ScannerClient;
 }) {
-  const { signOut, isSessionPaused } = useAuth();
+  const { signOut, isSessionPaused, reportAuthError } = useAuth();
   const [location, setLocation] = useState(() => readCurrentLocation());
   const [pendingReviewCount, setPendingReviewCount] = useState(0);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -118,6 +121,12 @@ function WorkspaceView({
   const [modalContainer, setModalContainer] = useState<HTMLDivElement | null>(
     null,
   );
+  const [autoPurgeNotice, setAutoPurgeNotice] =
+    useState<AutoPurgeNoticeState | null>(null);
+
+  const autoPurgeStartedRef = useRef(false);
+  const autoPurgeInFlightRef = useRef(false);
+  const isMountedRef = useRef(true);
 
   const resolvedStudentsService = useMemo<StudentsService>(
     () =>
@@ -138,6 +147,116 @@ function WorkspaceView({
       createSubmissionsService(client ? { client } : undefined),
     [submissionsService, client],
   );
+
+  const resolvedStorageTtlService = useMemo<StorageTtlService>(
+    () =>
+      storageTtlService ??
+      createStorageTtlService(client ? { client } : undefined),
+    [storageTtlService, client],
+  );
+
+  // Shared handler for initial desktop 30-day UTC auto-purge and retry
+  const executeAutoPurge = useCallback(
+    async (examIdsFilter?: readonly string[]) => {
+      if (!isDesktop || autoPurgeInFlightRef.current) {
+        return;
+      }
+      autoPurgeInFlightRef.current = true;
+      setAutoPurgeNotice((prev) =>
+        prev ? { ...prev, isRetrying: true } : prev,
+      );
+
+      try {
+        const res =
+          await resolvedStorageTtlService.runAutoPurgeEligibleExams(
+            examIdsFilter,
+          );
+        if (!isMountedRef.current) {
+          return;
+        }
+
+        if (!res.ok) {
+          if (res.error.code === "CONFIG_ERROR") {
+            setAutoPurgeNotice((prev) =>
+              prev ? { ...prev, isRetrying: false } : prev,
+            );
+            return;
+          }
+          if (res.error.code === "AUTH_REQUIRED") {
+            setAutoPurgeNotice((prev) =>
+              prev ? { ...prev, isRetrying: false } : prev,
+            );
+            reportAuthError(res.error.rawError);
+            return;
+          }
+          setAutoPurgeNotice({
+            message: `30-day photo auto-purge paused: ${res.error.userMessage}`,
+            failedExamIds: examIdsFilter ?? [],
+            isRetrying: false,
+          });
+          return;
+        }
+
+        const { failedExams, abortedReason } = res.data;
+        if (abortedReason === "AUTH_REQUIRED") {
+          setAutoPurgeNotice((prev) =>
+            prev ? { ...prev, isRetrying: false } : prev,
+          );
+          const authErr = failedExams.find(
+            (f) => f.error.code === "AUTH_REQUIRED",
+          );
+          reportAuthError(authErr?.error.rawError ?? null);
+          return;
+        }
+
+        if (failedExams.length === 0) {
+          setAutoPurgeNotice(null);
+          return;
+        }
+
+        const firstFailure: AutoPurgeExamFailure = failedExams[0]!;
+        const countSuffix =
+          failedExams.length > 1
+            ? ` (+${failedExams.length - 1} more exam(s))`
+            : "";
+        setAutoPurgeNotice({
+          message: `30-day photo auto-purge could not clear "${firstFailure.examTitle}": ${firstFailure.error.userMessage}${countSuffix}`,
+          failedExamIds: failedExams.map((f) => f.examId),
+          isRetrying: false,
+        });
+      } finally {
+        autoPurgeInFlightRef.current = false;
+      }
+    },
+    [isDesktop, reportAuthError, resolvedStorageTtlService],
+  );
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // AC-13: Run non-blocking desktop 30-day UTC auto-purge once per workspace entry (StrictMode safe)
+  useEffect(() => {
+    if (!isDesktop || autoPurgeStartedRef.current) {
+      return;
+    }
+    // In tests with an injected mock AuthService and no injected storageTtlService/client,
+    // skip hitting the live Supabase endpoint with a synthetic test session.
+    if (hasInjectedAuthService && !storageTtlService && !client) {
+      return;
+    }
+    autoPurgeStartedRef.current = true;
+    void executeAutoPurge();
+  }, [
+    client,
+    executeAutoPurge,
+    hasInjectedAuthService,
+    isDesktop,
+    storageTtlService,
+  ]);
 
   useEffect(() => {
     return subscribeNavigation(() => {
@@ -166,6 +285,15 @@ function WorkspaceView({
           studentsService={resolvedStudentsService}
           modalContainer={modalContainer}
           onImportModalOpenChange={setIsImportModalOpen}
+        />
+      );
+    }
+
+    if (effectiveNav === "settings") {
+      return (
+        <SettingsScreen
+          mode={mode}
+          storageTtlService={resolvedStorageTtlService}
         />
       );
     }
@@ -294,6 +422,37 @@ function WorkspaceView({
           }}
           ready={appReady}
         >
+          {autoPurgeNotice && (
+            <div
+              className="alert-banner alert-amber auto-purge-notice"
+              role="status"
+            >
+              <span>{autoPurgeNotice.message}</span>
+              <div className="review-inline-confirm__actions">
+                <button
+                  type="button"
+                  className="btn btn-white btn-sm"
+                  disabled={autoPurgeNotice.isRetrying}
+                  onClick={() =>
+                    void executeAutoPurge(
+                      autoPurgeNotice.failedExamIds.length > 0
+                        ? autoPurgeNotice.failedExamIds
+                        : undefined,
+                    )
+                  }
+                >
+                  {autoPurgeNotice.isRetrying ? "Retrying…" : "Retry"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-white btn-sm"
+                  onClick={() => setAutoPurgeNotice(null)}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
           {renderMainContent()}
         </AppShell>
       </div>
@@ -309,6 +468,7 @@ export function App({
   studentsService,
   examsService,
   submissionsService,
+  storageTtlService,
   scannerClient,
 }: AppProps = {}) {
   const { mode, isDesktop } = useDeviceMode();
@@ -320,9 +480,11 @@ export function App({
           mode={mode}
           isDesktop={isDesktop}
           client={client}
+          hasInjectedAuthService={Boolean(authService)}
           studentsService={studentsService}
           examsService={examsService}
           submissionsService={submissionsService}
+          storageTtlService={storageTtlService}
           scannerClient={scannerClient}
         />
       </AuthGuard>

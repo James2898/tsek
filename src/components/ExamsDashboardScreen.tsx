@@ -643,14 +643,12 @@ export function ExamsDashboardScreen({
             <div className="disabled-action-row">
               <button
                 type="button"
-                className="btn btn-danger-soft btn-sm"
-                disabled
-                aria-disabled="true"
-                title={PHASE_HINTS.PHOTO_CLEANUP}
+                className="btn btn-white btn-sm"
+                title="Open Settings & Storage to review quota and clear exam photos"
+                onClick={() => navigateTo("/settings")}
               >
-                Clear Exam Photos
+                Manage Storage &amp; Photos
               </button>
-              <p className="phase-hint-text">{PHASE_HINTS.PHOTO_CLEANUP}</p>
             </div>
           </section>
         </div>
