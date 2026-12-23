@@ -214,6 +214,7 @@ export function ScanUploadTab({
               examId: exam.id,
               rejectionFlag: scanResult.rejectionFlag,
               exifCapturedAt: scanResult.exifCapturedAt,
+              sourceFilename: item.file.name,
             })
           : await submissionsService.persistScannedSheet({
               outcome: "parsed",
@@ -227,6 +228,7 @@ export function ScanUploadTab({
               detectedSet: scanResult.detectedSet,
               studentMatch: studentMatch!,
               exifCapturedAt: scanResult.exifCapturedAt,
+              sourceFilename: item.file.name,
               warpedJpeg: new Blob([scanResult.warpedJpegBuffer], {
                 type: "image/jpeg",
               }),

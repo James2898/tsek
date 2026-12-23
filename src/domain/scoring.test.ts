@@ -55,6 +55,7 @@ function makeSubmissionRow(
     status: "ok",
     flags: [],
     warped_image_path: null,
+    source_filename: null,
     exif_captured_at: null,
     created_at: "2026-12-20T08:00:00Z",
     updated_at: "2026-12-20T08:00:00Z",

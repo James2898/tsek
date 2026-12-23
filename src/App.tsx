@@ -6,6 +6,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { ExamCreateScreen } from "@/components/ExamCreateScreen";
 import { ExamDetailScreen } from "@/components/ExamDetailScreen";
 import { ExamsDashboardScreen } from "@/components/ExamsDashboardScreen";
+import { ReviewOverviewScreen } from "@/components/ReviewOverviewScreen";
 import { StudentsScreen } from "@/components/StudentsScreen";
 import { useAuth } from "@/hooks/useAuth";
 import { useDeviceMode } from "@/hooks/useDeviceMode";
@@ -113,6 +114,7 @@ function WorkspaceView({
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isKeyConfirmModalOpen, setIsKeyConfirmModalOpen] = useState(false);
   const [isKeyImportModalOpen, setIsKeyImportModalOpen] = useState(false);
+  const [isResultsDrawerOpen, setIsResultsDrawerOpen] = useState(false);
   const [modalContainer, setModalContainer] = useState<HTMLDivElement | null>(
     null,
   );
@@ -200,8 +202,22 @@ function WorkspaceView({
             activeTab={parsedRoute.tab}
             mode={mode}
             examsService={resolvedExamsService}
+            studentsService={resolvedStudentsService}
             submissionsService={resolvedSubmissionsService}
             scannerClient={scannerClient}
+            modalContainer={modalContainer}
+            onDrawerOpenChange={setIsResultsDrawerOpen}
+          />
+        );
+      }
+
+      if (effectiveNav === "review") {
+        return (
+          <ReviewOverviewScreen
+            mode={mode}
+            examsService={resolvedExamsService}
+            submissionsService={resolvedSubmissionsService}
+            onPendingReviewCountChange={setPendingReviewCount}
           />
         );
       }
@@ -242,7 +258,10 @@ function WorkspaceView({
       <div
         data-app-shell-wrapper=""
         inert={
-          isImportModalOpen || isKeyConfirmModalOpen || isKeyImportModalOpen
+          isImportModalOpen ||
+          isKeyConfirmModalOpen ||
+          isKeyImportModalOpen ||
+          isResultsDrawerOpen
             ? true
             : undefined
         }

@@ -1,11 +1,11 @@
 # Tsek Grade — API & Integration Discovery
 
-> **Phase 4 Update (`P4.1` + `P4.2` + `P4.3`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
+> **Phase 5 Update (`P5.1` + `P5.2`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM worker interfaces.
 > Updated at the start of each Tier 2 phase before `@integration-contract` generates endpoint contracts.
 
 ---
 
-## 1. Current Status (Phase 4 — `P1.1` + `P1.2` + `P2.2` + `P3.2` Active; `P4.1`–`P4.3` In Contract)
+## 1. Current Status (Phase 5 — `P1.1` + `P1.2` + `P2.2` + `P3.2` + `P4.1`–`P4.3` Active; `P5.1`–`P5.2` In Contract)
 
 - **Backend-as-a-Service:** Supabase Free (PostgREST Data API + Postgres 17 + RLS + Private Storage + GoTrue Email/Password Auth).
 - **Client SDK & Environment Contract:**
@@ -32,7 +32,7 @@
   - `public.students` (`id`, `name`, `section`, `qr_value UNIQUE`, `created_at`, `updated_at`) — `BEFORE UPDATE` `set_updated_at()` trigger; index `idx_students_section_name (section, name)`.
   - `public.exams` (`id`, `title`, `subject`, `layout = 'zg60'`, `item_count 1..60`, `photos_cleared_at`, `created_at`) — index `idx_exams_created_at_desc (created_at DESC)`.
   - `public.answer_keys` (`id`, `exam_id FK -> exams ON DELETE CASCADE`, `"set" IN ('A','B','C','D')`, `answers text[]` 1-D length `1..60` subset of `A..D`, `updated_at`) — `UNIQUE (exam_id, "set")`; index `idx_answer_keys_exam_id (exam_id)`.
-  - `public.submissions` (`id`, `exam_id FK -> exams ON DELETE CASCADE`, `student_id FK -> students ON DELETE RESTRICT`, `"set" NULL | A..D`, `answers text[]` 1-D length `60`, `per_bubble_confidence jsonb`, `score_raw 0..60`, `score_pct 0..100`, `status IN ('ok','flagged','resolved','rejected')`, `flags text[]`, `warped_image_path`, `exif_captured_at`, `created_at`, `updated_at`) — non-unique `idx_submissions_exam_student` (allows duplicate scans until teacher resolves), `idx_submissions_student_id`, `idx_submissions_exam_status_created`, partial `idx_submissions_warped_image_not_null`.
+  - `public.submissions` (`id`, `exam_id FK -> exams ON DELETE CASCADE`, `student_id FK -> students ON DELETE RESTRICT`, `"set" NULL | A..D`, `answers text[]` 1-D length `60`, `per_bubble_confidence jsonb`, `score_raw 0..60`, `score_pct 0..100`, `status IN ('ok','flagged','resolved','rejected')`, `flags text[]`, `warped_image_path`, `source_filename`, `exif_captured_at`, `created_at`, `updated_at`) — non-unique `idx_submissions_exam_student` (allows duplicate scans until teacher resolves), `idx_submissions_student_id`, `idx_submissions_exam_status_created`, partial `idx_submissions_warped_image_not_null`.
 - **Storage Bucket (`warped-sheets`):**
   - Private bucket (`public = false`, `file_size_limit = 2097152`, `allowed_mime_types = ['image/jpeg']`).
   - Object path convention: `<exam_id>/<submission_id>.jpg`.
@@ -75,7 +75,7 @@
     - **Upsert answer key(s) (`/exams/:id/keys`):** Validate each key via `validateAnswerKeyInput(input, { expectedItemCount })`, then `answer_keys.upsert(rows, { onConflict: "exam_id,set" }).select("id, exam_id, set, answers, updated_at")`.
     - **Batch rescore submissions (after key edit or `item_count` change):** Pure rescore computed via `src/domain/scoring.ts` (preserving `answers[]`, `student_id`, `set`, `status: "resolved"`, and `rejected` rows); persist changed rows via `.update(...).eq("id", row.id).eq("exam_id", examId).select(...).single()` — `key_edit` updates `{ score_raw, score_pct }` only while `item_count_change` updates `{ score_raw, score_pct, flags, status }` — with sequential partial-failure reporting (`updatedCount`, `failed[]`, `abortedReason`) so UI can surface **Retry Rescore** on partial failure without silent success.
 
-- **Web Worker OMR Engine & Batch Scan Persistence Boundary (`P4.1` + `P4.2` + `P4.3` — IN CONTRACT):**
+- **Web Worker OMR Engine & Batch Scan Persistence Boundary (`P4.1` + `P4.2` + `P4.3` — ACTIVE, live via PR #8 `e3cef1d`):**
   - **Client-Side Web Worker Boundary (`src/workers/omr.worker.ts` + `src/services/scannerClient.ts`):**
     - Dedicated ES module Web Worker (`new Worker(new URL("../workers/omr.worker.ts", import.meta.url), { type: "module" })`), desktop-only (`useDeviceMode().mode === "desktop"`).
     - Lazy-loads `opencv.js` + `zxing-wasm` on first scan (never at app boot); emits progress/state messages (`engine:loading`, `engine:ready`, `engine:error`).
@@ -84,15 +84,33 @@
     - Data-driven `layouts/zg60.json` (normalized `[0..1]` placeholder geometry until P4 real-PDF calibration in `P6.1`): 4 page corners, Set A–D header boxes, top-right QR region, 3 cols × 4 blocks × 5 questions (60 items) with 4 corner marks per block.
     - Multi-stage QR decode (full warped sheet → cropped top-right QR region → upscaled QR crop) + typed QR-to-student matcher adapter (default exact trimmed match via prototype-safe `Map`; configurable segment extractor ready for P1 in `P6.1`).
     - Outputs clean compressed warped JPEG (`~150–250 KB`, never baked overlays) + 60 raw bubble readings + per-bubble confidences + Set + QR string + flags + `exif_captured_at`.
-  - **Per-Sheet Supabase Persistence Service (`src/services/submissionsService.ts` — over existing `P1.1` `warped-sheets` bucket + `public.submissions` table; zero new migrations):**
+  - **Per-Sheet Supabase Persistence Service (`src/services/submissionsService.ts` — ACTIVE over existing `P1.1` `warped-sheets` bucket + `public.submissions` table; zero new migrations):**
     - **Storage upload (`warped-sheets`):** Client generates UUID `submissionId` (`crypto.randomUUID()` with fallback); uploads clean warped JPEG Blob (`image/jpeg`, `<= 2 MB`) to `<exam_id>/<submission_id>.jpg` via `supabase.storage.from("warped-sheets").upload(path, blob, { contentType: "image/jpeg", upsert: false })`.
       - Storage error classification reads `statusCode` before `status` (`BUG-003`): `401` → `AUTH_REQUIRED` (`reportAuthError()`), `403` → `RLS_DENIED` (inline), `413` → `PAYLOAD_TOO_LARGE`, `415` → `UNSUPPORTED_MEDIA_TYPE`, `502`/`503`/`504`/network → paused-DB recovery.
     - **Submission insert (`public.submissions`):** Validates via `validateSubmissionInput()`, then `supabase.from("submissions").insert(row).select(SUBMISSION_FULL_SELECT_COLUMNS).single()`.
       - Immediate per-sheet persistence as each sheet completes (never waiting for batch end).
       - `QR_UNREADABLE` / `QR_NO_MATCH` still upload clean warped JPEG and insert `status = "flagged"`.
-      - Rejected sheets (`UNREADABLE_FILE`, `WORKER_ERROR`, `MARKS_NOT_FOUND`) do NOT upload invalid JPEGs; if persisted as rejected or kept in queue, follows locked contract in `tasks/TASK-*/contract.md`.
+      - Rejected sheets (`UNREADABLE_FILE`, `WORKER_ERROR`, `MARKS_NOT_FOUND`) do NOT upload invalid JPEGs; persisted with `warped_image_path: null` and `status = "rejected"`.
       - Best-effort rollback: if Storage upload succeeds and DB insert fails, calls `supabase.storage.from("warped-sheets").remove([path])` without masking the primary DB error.
     - **Duplicate detection (`DUPLICATE_STUDENT`):** Checks `(exam_id, student_id)` against paginated existing exam submissions (`.range()`) + earlier sheets in the same batch using `detectDuplicates()` from `src/domain/scoring.ts`. When a new scan matches an existing student's submission, flags **both** the newly inserted submission and the prior submission(s) with `DUPLICATE_STUDENT` (`status = "flagged"`, updating prior rows via `.update({ flags, status: "flagged" }).eq("id", priorId).eq("exam_id", examId)`).
+
+- **Phase 5 Review, Signed URL Retrieval & Resolution Service Boundary (`P5.1` + `P5.2` — IN CONTRACT over existing `P1.1` `warped-sheets` bucket + `public.submissions` + `public.students` RLS; zero new migrations):**
+  - **Private Signed URL Retrieval (`warped-sheets`):**
+    - `supabase.storage.from("warped-sheets").createSignedUrl(warpedImagePath, expiresInSeconds)` — authenticated `SELECT` policy already active on `storage.objects` (`bucket_id = 'warped-sheets'`).
+    - Storage error classification MUST parameterize `stage` (`storage_signed_url` / `storage_remove` / `storage_upload`) and read `statusCode` before `status` (`BUG-003`): `401` → `AUTH_REQUIRED` (`reportAuthError()`), `403` → `RLS_DENIED` (inline), `404` / `Object not found` → `NOT_FOUND`, `502`/`503`/`504`/network → paused-DB recovery.
+    - Never modifies or overwrites clean warped JPEGs in `warped-sheets`.
+  - **Paginated Submission Reads for Results & Review Queue:**
+    - Per-exam paginated fetch via `submissionsService.listExamSubmissionsPaginated(examId)` (`.range()`) and paginated student roster via `submissionsService.listStudentsPaginated()` / `studentsService.listStudents()` (never silently truncating at PostgREST 1,000-row cap).
+    - Cross-exam flagged/rejected listing (for `/review` route, if accessed directly) paginated via `.range()` on `public.submissions` filtered by `status.in.(flagged,rejected)`.
+  - **Submission Review Overrides (`public.submissions` `UPDATE` — authenticated policy active):**
+    - Bubble override, Set assignment/override, or Student assignment updates `answers` / `set` / `student_id` / `score_raw` / `score_pct` / `flags` / `status` via `.update(patch).eq("id", submissionId).eq("exam_id", examId).select(SUBMISSION_FULL_SELECT_COLUMNS).single()`.
+    - Bubble override updates `answers[itemIndex]`, clears that item's flag (`BLANK_ITEM:N` / `MULTI_FILL:N` / `LOW_CONFIDENCE:N`), recalculates `score_raw` and `score_pct` against current key (`1..item_count`), and transitions `flagged → resolved` when `nextFlags.length === 0`.
+    - Manual Student assignment (including after inline `studentsService.createStudent()` quick-add) clears `QR_UNREADABLE` / `QR_NO_MATCH`, re-runs `detectDuplicates()` across non-rejected submissions for the exam (for both newly assigned and previously assigned students), and persists canonical `{ flags, status }` patches for all affected sibling rows (including trailing unattempted items on early-break partial failures).
+  - **Duplicate Resolution (**Keep This Scan**) & Rejected Dismiss (`public.submissions` `DELETE` + `warped-sheets` `.remove()` — authenticated policies active):**
+    - **Strict DB-first ordering:** Delete losing/rejected row(s) from `public.submissions` first (`.delete().eq("id", id).eq("exam_id", examId)`).
+    - Only AFTER DB delete succeeds, remove non-null/non-empty `warped_image_path` from `warped-sheets` via `supabase.storage.from("warped-sheets").remove([path])` (with shared-path guard: never delete a path equal to the winner's `warped_image_path`).
+    - For duplicate resolution: after loser deletion, re-check remaining non-rejected submissions for that `student_id`; clear `DUPLICATE_STUDENT` on the winner iff no collision remains (preserving other pre-existing flags), transitioning `flagged → resolved` iff `nextFlags.length === 0`.
+    - Post-DB-delete Storage cleanup failures are surfaced as non-blocking inline warnings without reverting the committed DB state.
 
 ---
 
@@ -103,11 +121,12 @@ Derived from [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md) §6–§7 and [docs/i
 | Boundary | Planned Phase | Target Layer / Technology | Status | Notes |
 |---|---|---|---|---|
 | **Supabase Postgres + RLS** (`students`, `exams`, `answer_keys`, `submissions`) | Phase 1 (`P1.1`) | `supabase/migrations/` + `src/services/` + Postgres RLS / `CHECK` / `FK` | `ACTIVE` | Live via PR #3 (`2b68451`). Anon role receives 0 rows and `401/403` (`42501`); explicit handling for `23505`, `23503`, `23514`, `42501`; UTC `timestamptz`. |
-| **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.3` TTL) | `supabase/migrations/` + `src/services/submissionsService.ts` + Storage RLS | `ACTIVE (Bucket/RLS) / IN CONTRACT (P4.3 Upload)` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); per-sheet `<exam_id>/<submission_id>.jpg` upload + rollback in `P4.3`; 30-day TTL in `P5.3`. |
+| **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, signed URL reads, loser/rejected `.remove()`, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.1`–`P5.2` signed URLs + delete, `P5.3` TTL) | `supabase/migrations/` + `src/services/submissionsService.ts` + Storage RLS | `ACTIVE (Bucket/RLS/Upload) / IN CONTRACT (P5.1–P5.2 Signed URL & Delete)` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); per-sheet `<exam_id>/<submission_id>.jpg` upload + rollback live via PR #8 (`e3cef1d`); signed URLs + DB-first loser/rejected delete in `P5.1`–`P5.2`; 30-day TTL in `P5.3`. |
 | **Supabase Auth** (Email/Password single teacher session, JWT refresh, paused-DB detection) | Phase 1 (`P1.2`) | `src/services/authService.ts` + `src/components/AuthProvider.tsx` + `@supabase/supabase-js` | `ACTIVE` | Live via PR #4 (`448c982`). Single seeded teacher account; `/login`, `AuthGuard`, paused-DB banner, and inline `SessionExpiredModal`. |
 | **Student Roster Client Service (`public.students`)** (list, single insert, non-destructive CSV diff upsert) | Phase 2 (`P2.2`) | `src/services/studentsService.ts` + `src/domain/rosterCsv.ts` | `ACTIVE` | Live via PR #6 (`045aae1`). Reuses `P1.1` `public.students` table/RLS and `P2.1` pure CSV engine (`src/domain/rosterCsv.ts`); updates by `entry.studentId`; zero deletes. |
 | **Exams, Answer Keys & Submissions Read/Rescore Service (`public.exams`, `public.answer_keys`, `public.submissions`)** | Phase 3 (`P3.2`) | `src/services/examsService.ts` + `src/domain/scoring.ts` | `ACTIVE` | Reuses `P1.1` tables/RLS/indexes (zero migrations); dashboard read, exam CRUD, key upsert (`exam_id,set`), and batch auto-rescore with partial-failure recovery. |
-| **Client-Side Web Worker OMR Engine & Per-Sheet Persistence** (`opencv.js` WASM, `zxing-wasm`, JS HEIC decoder, `layouts/zg60.json`, `submissionsService.ts`) | Phase 4 (`P4.1`, `P4.2`, `P4.3`) | `src/workers/omr.worker.ts` + `src/workers/omrPipeline.ts` + `src/services/scannerClient.ts` + `src/services/submissionsService.ts` | `IN CONTRACT` | Desktop browsers only (`useDeviceMode().mode === "desktop"`); per-sheet processing with `cv.Mat.delete()` cleanup and immediate `warped-sheets` + `submissions` persistence. |
+| **Client-Side Web Worker OMR Engine & Per-Sheet Persistence** (`opencv.js` WASM, `zxing-wasm`, JS HEIC decoder, `layouts/zg60.json`, `submissionsService.ts`) | Phase 4 (`P4.1`, `P4.2`, `P4.3`) | `src/workers/omr.worker.ts` + `src/workers/omrPipeline.ts` + `src/services/scannerClient.ts` + `src/services/submissionsService.ts` | `ACTIVE` | Live via PR #8 (`e3cef1d`). Desktop browsers only (`useDeviceMode().mode === "desktop"`); per-sheet processing with `cv.Mat.delete()` cleanup and immediate `warped-sheets` + `submissions` persistence. |
+| **Phase 5 Review, Signed URL Retrieval & Resolution Service** (`createSignedUrl`, bubble/set/student override PATCH, DB-first duplicate loser / rejected delete + Storage `.remove()`) | Phase 5 (`P5.1`, `P5.2`) | `src/services/submissionsService.ts` + `src/services/studentsService.ts` + `src/domain/scoring.ts` | `IN CONTRACT` | Reuses `P1.1` tables/RLS/bucket (zero migrations); desktop-only mutations, mobile read-only signed URL viewing; DB-first delete ordering with shared-path guard. |
 | **Client-Side Web Worker PDF Compiler** (`pdf-lib` on-demand marked sheet compilation) | Phase 5 (`P5.3`) | `src/workers/pdf.worker.ts` + `src/services/` | `PENDING` | Desktop browsers only; disabled with tooltip after manual Clear Photos or 30-day TTL. |
 
 ---

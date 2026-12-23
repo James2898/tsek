@@ -8,7 +8,11 @@ import {
   type SubmissionRow,
 } from "@/services/database.types";
 import type { SubmissionSummaryRow } from "@/services/examsService";
-import { isValidUtcTimestamp, toUtcDateKey } from "@/services/timestamps";
+import {
+  isValidUtcTimestamp,
+  parseUtcTimestamp,
+  toUtcDateKey,
+} from "@/services/timestamps";
 
 export { EMPTY_STUDENTS } from "@/domain/rosterHelpers";
 
@@ -21,16 +25,18 @@ export const EMPTY_SUBMISSIONS: readonly SubmissionRow[] = [];
 export const EXAM_SETS: readonly ExamSet[] = ["A", "B", "C", "D"];
 export const ANSWER_CHOICES: readonly AnswerChoice[] = ["A", "B", "C", "D"];
 
-// Fallback hints for Phase 4 / Phase 5 disabled controls
+// Fallback hints for Phase 5.3 disabled controls & capability gates
 export const PHASE_HINTS = {
   SCAN_UPLOAD: "Sheet scanning & upload available in Phase 4.",
   RESULTS_VIEW: "Results & sheet overlays available in Phase 5.",
   REVIEW_QUEUE: "Review Queue available in Phase 5.",
-  CSV_EXPORT: "CSV export available in Phase 5.",
-  PDF_EXPORT: "PDF export available in Phase 5.",
-  PHOTO_CLEANUP: "Photo cleanup available in Phase 5.",
+  CSV_EXPORT: "Available in Phase 5.3",
+  PDF_EXPORT: "Available in Phase 5.3",
+  PHOTO_CLEANUP: "Available in Phase 5.3",
   SCAN_DESKTOP_ONLY:
     "Switch to a desktop browser to scan sheets or export PDFs.",
+  REVIEW_DESKTOP_ONLY:
+    "Review Queue is available on desktop browsers only.",
   SCAN_SUPABASE_UNCONFIGURED:
     "Configure Supabase environment variables to enable sheet scanning and uploads.",
   SCAN_NO_EXAMS: "Create an exam first to scan sheets.",
@@ -92,6 +98,21 @@ export function formatUtcDateLabel(timestamp: string | null | undefined): string
     return "—";
   }
   return toUtcDateKey(timestamp);
+}
+
+export function formatUtcTimestampLabel(
+  timestamp: string | null | undefined,
+): string {
+  if (!timestamp || !isValidUtcTimestamp(timestamp)) {
+    return "—";
+  }
+  const ms = parseUtcTimestamp(timestamp);
+  if (ms === null) {
+    return "—";
+  }
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 }
 
 export function formatScorePct(pct: number | null): string {

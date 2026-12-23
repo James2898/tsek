@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ExamResultsTab } from "@/components/ExamResultsTab";
+import { ExamReviewTab } from "@/components/ExamReviewTab";
 import { ArrowLeftIcon, ScanFrameIcon } from "@/components/Icons";
 import { PausedDbBanner } from "@/components/PausedDbBanner";
 import { ScanUploadTab } from "@/components/ScanUploadTab";
@@ -21,6 +23,7 @@ import type {
 } from "@/services/database.types";
 import type { ExamsService } from "@/services/examsService";
 import type { ScannerClient } from "@/services/scannerClient";
+import type { StudentsService } from "@/services/studentsService";
 import type { SubmissionsService } from "@/services/submissionsService";
 import "@/components/ExamsScreens.css";
 
@@ -29,8 +32,11 @@ export interface ExamDetailScreenProps {
   readonly activeTab?: string | null;
   readonly mode: DeviceMode;
   readonly examsService: ExamsService;
+  readonly studentsService: StudentsService;
   readonly submissionsService: SubmissionsService;
   readonly scannerClient?: ScannerClient;
+  readonly modalContainer?: HTMLElement | null;
+  readonly onDrawerOpenChange?: (open: boolean) => void;
 }
 
 type DetailLoadStatus = "loading" | "ready" | "not_found" | "paused_db" | "error";
@@ -40,11 +46,17 @@ export function ExamDetailScreen({
   activeTab = null,
   mode,
   examsService,
+  studentsService,
   submissionsService,
   scannerClient,
+  modalContainer,
+  onDrawerOpenChange,
 }: ExamDetailScreenProps) {
   const isDesktop = mode === "desktop";
   const isScanTab = activeTab === "scan";
+  const isResultsTab = activeTab === "results";
+  const isReviewTab = activeTab === "review";
+  const isOverviewTab = !isScanTab && !isResultsTab && !isReviewTab;
   const { reportAuthError } = useAuth();
 
   const [exam, setExam] = useState<ExamRow | null>(null);
@@ -75,9 +87,8 @@ export function ExamDetailScreen({
         return;
       }
 
-      setIsRetrying(false);
-
       if (!res.ok) {
+        setIsRetrying(false);
         if (res.error.code === "AUTH_REQUIRED") {
           reportAuthError(res.error.rawError);
           return;
@@ -97,13 +108,40 @@ export function ExamDetailScreen({
         return;
       }
 
+      // LESSON-012: If exam detail hit PostgREST's 1,000-row cap, hydrate full paginated rows
+      let hydratedSubmissions: readonly SubmissionRow[] = res.data.submissions;
+      if (res.data.submissions.length >= 1000) {
+        const paged =
+          await submissionsService.listExamSubmissionsFullPaginated(examId);
+        if (!isMountedRef.current || attemptId !== loadAttemptIdRef.current) {
+          return;
+        }
+        if (!paged.ok) {
+          setIsRetrying(false);
+          if (paged.error.code === "AUTH_REQUIRED") {
+            reportAuthError(paged.error.rawError);
+            return;
+          }
+          if (paged.error.code === "PAUSED_OR_UNREACHABLE") {
+            setLoadStatus("paused_db");
+            setErrorMessage(paged.error.userMessage);
+            return;
+          }
+          setLoadStatus("error");
+          setErrorMessage(paged.error.userMessage);
+          return;
+        }
+        hydratedSubmissions = paged.data;
+      }
+
+      setIsRetrying(false);
       setExam(res.data.exam);
       setAnswerKeys(res.data.answerKeys);
-      setSubmissions(res.data.submissions);
+      setSubmissions(hydratedSubmissions);
       setLoadStatus("ready");
       setErrorMessage(null);
     },
-    [examId, examsService, reportAuthError],
+    [examId, examsService, reportAuthError, submissionsService],
   );
 
   useEffect(() => {
@@ -111,8 +149,10 @@ export function ExamDetailScreen({
     void loadDetail();
     return () => {
       isMountedRef.current = false;
+      // BUG-015: Clear lifted inert state on unmount / examId param change
+      onDrawerOpenChange?.(false);
     };
-  }, [loadDetail]);
+  }, [loadDetail, onDrawerOpenChange]);
 
   const stats = useMemo(
     () => computeExamDetailStats(submissions),
@@ -257,7 +297,7 @@ export function ExamDetailScreen({
           </div>
         </div>
 
-        {/* Exam Detail Tab Bar (Overview | Scan & Upload | Results [Phase 5]) */}
+        {/* Exam Detail Tab Bar (Overview | Scan & Upload | Results | Review Queue) */}
         <div
           className="set-tabs exam-detail-tabs"
           role="tablist"
@@ -266,8 +306,8 @@ export function ExamDetailScreen({
           <button
             type="button"
             role="tab"
-            aria-selected={!isScanTab}
-            className={`set-tab-btn${!isScanTab ? " set-tab-btn--active" : ""}`}
+            aria-selected={isOverviewTab}
+            className={`set-tab-btn${isOverviewTab ? " set-tab-btn--active" : ""}`}
             onClick={() => navigateTo(`/exams/${exam.id}`)}
           >
             Overview
@@ -284,13 +324,20 @@ export function ExamDetailScreen({
           <button
             type="button"
             role="tab"
-            aria-selected={false}
-            disabled
-            aria-disabled="true"
-            title={PHASE_HINTS.RESULTS_VIEW}
-            className="set-tab-btn set-tab-btn--disabled"
+            aria-selected={isResultsTab}
+            className={`set-tab-btn${isResultsTab ? " set-tab-btn--active" : ""}`}
+            onClick={() => navigateTo(`/exams/${exam.id}?tab=results`)}
           >
-            Results (Phase 5)
+            Results
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isReviewTab}
+            className={`set-tab-btn${isReviewTab ? " set-tab-btn--active" : ""}`}
+            onClick={() => navigateTo(`/exams/${exam.id}?tab=review`)}
+          >
+            Review Queue{stats.flaggedCount > 0 ? ` (${stats.flaggedCount})` : ""}
           </button>
         </div>
       </section>
@@ -303,6 +350,26 @@ export function ExamDetailScreen({
           submissionsService={submissionsService}
           scannerClient={scannerClient}
           onSubmissionPersisted={handleSubmissionPersisted}
+        />
+      ) : isResultsTab ? (
+        <ExamResultsTab
+          exam={exam}
+          answerKeys={answerKeys}
+          submissions={submissions}
+          mode={mode}
+          submissionsService={submissionsService}
+          modalContainer={modalContainer}
+          onDrawerOpenChange={onDrawerOpenChange}
+        />
+      ) : isReviewTab ? (
+        <ExamReviewTab
+          exam={exam}
+          answerKeys={answerKeys}
+          submissions={submissions}
+          mode={mode}
+          studentsService={studentsService}
+          submissionsService={submissionsService}
+          onSubmissionsChange={setSubmissions}
         />
       ) : (
         <>
@@ -423,26 +490,36 @@ export function ExamDetailScreen({
                 <button
                   type="button"
                   className="btn btn-white btn-sm"
-                  disabled
-                  aria-disabled="true"
-                  title={PHASE_HINTS.RESULTS_VIEW}
+                  onClick={() => navigateTo(`/exams/${exam.id}?tab=results`)}
                 >
                   Results &amp; Sheet Overlays
                 </button>
-                <p className="phase-hint-text">{PHASE_HINTS.RESULTS_VIEW}</p>
               </div>
 
               <div className="disabled-action-row">
                 <button
                   type="button"
                   className="btn btn-white btn-sm"
-                  disabled
-                  aria-disabled="true"
-                  title={PHASE_HINTS.REVIEW_QUEUE}
+                  disabled={!isDesktop}
+                  aria-disabled={!isDesktop}
+                  title={
+                    isDesktop
+                      ? "Open Review Queue"
+                      : PHASE_HINTS.REVIEW_DESKTOP_ONLY
+                  }
+                  onClick={() => {
+                    if (isDesktop) {
+                      navigateTo(`/exams/${exam.id}?tab=review`);
+                    }
+                  }}
                 >
                   Review Queue
                 </button>
-                <p className="phase-hint-text">{PHASE_HINTS.REVIEW_QUEUE}</p>
+                {!isDesktop && (
+                  <p className="phase-hint-text">
+                    {PHASE_HINTS.REVIEW_DESKTOP_ONLY}
+                  </p>
+                )}
               </div>
 
               <div className="disabled-action-row">

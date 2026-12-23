@@ -618,13 +618,26 @@ export function ExamsDashboardScreen({
               <button
                 type="button"
                 className="btn btn-white btn-sm"
-                disabled
-                aria-disabled="true"
-                title={PHASE_HINTS.REVIEW_QUEUE}
+                disabled={!isDesktop}
+                aria-disabled={!isDesktop}
+                title={
+                  isDesktop
+                    ? "Open cross-exam Review Queue"
+                    : PHASE_HINTS.REVIEW_DESKTOP_ONLY
+                }
+                onClick={() => {
+                  if (isDesktop) {
+                    navigateTo("/review");
+                  }
+                }}
               >
                 Open Review Queue
               </button>
-              <p className="phase-hint-text">{PHASE_HINTS.REVIEW_QUEUE}</p>
+              {!isDesktop && (
+                <p className="phase-hint-text">
+                  {PHASE_HINTS.REVIEW_DESKTOP_ONLY}
+                </p>
+              )}
             </div>
 
             <div className="disabled-action-row">
