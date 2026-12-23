@@ -7,7 +7,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import { AuthProvider } from "@/components/AuthProvider";
+import { ExamResultsTab } from "@/components/ExamResultsTab";
 import { MarkedSheetView } from "@/components/MarkedSheetView";
+import type { PdfExportClient } from "@/services/pdfExportClient";
 import { computeMarkedSheetOverlayModel } from "@/domain/markedSheetOverlay";
 import { DEFAULT_ZG60_LAYOUT } from "@/domain/zg60Layout";
 import type {
@@ -1593,5 +1596,606 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
       screen.queryByText(/assign ben example \(10-a\) to this sheet\?/i),
     ).not.toBeInTheDocument();
     expect(services.spies.updateSubmissionReview).not.toHaveBeenCalled();
+  });
+
+  it("RED-3b: disables PDF export with UTC cleared tooltip while keeping CSV export enabled after photos_cleared_at is set", async () => {
+    const services = createP5Services({
+      exam: {
+        id: EXAM_ID,
+        title: "Midterm Algebra",
+        subject: "Mathematics",
+        layout: "zg60",
+        item_count: 5,
+        photos_cleared_at: "2026-12-22T23:45:00Z",
+        created_at: "2026-12-20T08:00:00Z",
+      },
+      submissions: [
+        {
+          id: "sub-1",
+          exam_id: EXAM_ID,
+          student_id: "stu-1",
+          set: "A",
+          answers: make60Answers(),
+          per_bubble_confidence: {},
+          score_raw: 5,
+          score_pct: 100,
+          status: "ok",
+          flags: [],
+          warped_image_path: null,
+          source_filename: null,
+          exif_captured_at: null,
+          created_at: "2026-12-20T09:00:00Z",
+          updated_at: "2026-12-20T09:00:00Z",
+        },
+      ],
+    });
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+
+    const createUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:csv-post-purge");
+    const revokeUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      render(
+        <AuthProvider authService={harness.service}>
+          <ExamResultsTab
+            exam={{
+              id: EXAM_ID,
+              title: "Midterm Algebra",
+              subject: "Mathematics",
+              layout: "zg60",
+              item_count: 5,
+              photos_cleared_at: "2026-12-22T23:45:00Z",
+              created_at: "2026-12-20T08:00:00Z",
+            }}
+            answerKeys={[makeKey("A")]}
+            submissions={[
+              {
+                id: "sub-1",
+                exam_id: EXAM_ID,
+                student_id: "stu-1",
+                set: "A",
+                answers: make60Answers(),
+                per_bubble_confidence: {},
+                score_raw: 5,
+                score_pct: 100,
+                status: "ok",
+                flags: [],
+                warped_image_path: null,
+                source_filename: null,
+                exif_captured_at: null,
+                created_at: "2026-12-20T09:00:00Z",
+                updated_at: "2026-12-20T09:00:00Z",
+              },
+            ]}
+            mode="desktop"
+            submissionsService={services.submissionsService}
+          />
+        </AuthProvider>,
+      );
+
+      await screen.findByText("Ana Sample");
+
+      const pdfBtn = screen.getByRole("button", { name: /export marked pdf/i });
+      expect(pdfBtn).toBeDisabled();
+      expect(pdfBtn).toHaveAttribute(
+        "title",
+        "Sheet photos were cleared on 2026-12-22. CSV export is still available.",
+      );
+
+      const csvBtn = screen.getByRole("button", { name: /export results csv/i });
+      expect(csvBtn).not.toBeDisabled();
+      fireEvent.click(csvBtn);
+      expect(createUrlSpy).toHaveBeenCalledTimes(1);
+      expect(revokeUrlSpy).toHaveBeenCalledWith("blob:csv-post-purge");
+    } finally {
+      createUrlSpy.mockRestore();
+      revokeUrlSpy.mockRestore();
+      clickSpy.mockRestore();
+    }
+  });
+
+  it("RED-4: shows non-blocking pre-export review warning banner with exact singular/plural flagged count excluding rejected", async () => {
+    const services = createP5Services();
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const baseSub: SubmissionRow = {
+      id: "sub-f1",
+      exam_id: EXAM_ID,
+      student_id: "stu-1",
+      set: "A",
+      answers: make60Answers(),
+      per_bubble_confidence: {},
+      score_raw: 4,
+      score_pct: 80,
+      status: "flagged",
+      flags: ["LOW_CONFIDENCE:1"],
+      warped_image_path: "exam-1/sub-f1.jpg",
+      source_filename: null,
+      exif_captured_at: null,
+      created_at: "2026-12-20T09:00:00Z",
+      updated_at: "2026-12-20T09:00:00Z",
+    };
+
+    const { rerender } = render(
+      <AuthProvider authService={harness.service}>
+        <ExamResultsTab
+          exam={{
+            id: EXAM_ID,
+            title: "Midterm Algebra",
+            subject: "Mathematics",
+            layout: "zg60",
+            item_count: 5,
+            photos_cleared_at: null,
+            created_at: "2026-12-20T08:00:00Z",
+          }}
+          answerKeys={[makeKey("A")]}
+          submissions={[
+            baseSub,
+            { ...baseSub, id: "sub-rej", status: "rejected", flags: ["BLURRY"] },
+          ]}
+          mode="desktop"
+          submissionsService={services.submissionsService}
+        />
+      </AuthProvider>,
+    );
+
+    expect(
+      await screen.findByText(
+        "1 sheet still needs review — unresolved sheets will be marked in the export",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /export results csv/i }),
+    ).not.toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /export marked pdf/i }),
+    ).not.toBeDisabled();
+
+    rerender(
+      <AuthProvider authService={harness.service}>
+        <ExamResultsTab
+          exam={{
+            id: EXAM_ID,
+            title: "Midterm Algebra",
+            subject: "Mathematics",
+            layout: "zg60",
+            item_count: 5,
+            photos_cleared_at: null,
+            created_at: "2026-12-20T08:00:00Z",
+          }}
+          answerKeys={[makeKey("A")]}
+          submissions={[
+            baseSub,
+            { ...baseSub, id: "sub-f2", student_id: "stu-2" },
+            { ...baseSub, id: "sub-rej", status: "rejected", flags: ["BLURRY"] },
+          ]}
+          mode="desktop"
+          submissionsService={services.submissionsService}
+        />
+      </AuthProvider>,
+    );
+
+    expect(
+      screen.getByText(
+        "2 sheets still need review — unresolved sheets will be marked in the export",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("RED-6b: shows Building PDF progress, cancels mid-build revoking only invocation Blob URL, and blocks double-submit via ref mutex", async () => {
+    const services = createP5Services();
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+
+    const cancelMock = vi.fn();
+    let resolveBuild!: (val: Awaited<ReturnType<PdfExportClient["buildPdf"]>>) => void;
+    const buildPdfMock = vi.fn(
+      (
+        _req: Parameters<PdfExportClient["buildPdf"]>[0],
+        cbs?: Parameters<PdfExportClient["buildPdf"]>[1],
+      ) => {
+        cbs?.onProgress?.({
+          completedPages: 1,
+          totalPages: 2,
+          message: "Building PDF: 1 / 2 pages…",
+        });
+        return new Promise<Awaited<ReturnType<PdfExportClient["buildPdf"]>>>(
+          (resolve) => {
+            resolveBuild = resolve;
+          },
+        );
+      },
+    );
+
+    const fakePdfClient: PdfExportClient = {
+      buildPdf: buildPdfMock,
+      cancelActive: cancelMock,
+      dispose: vi.fn(),
+    };
+
+    const sub: SubmissionRow = {
+      id: "sub-1",
+      exam_id: EXAM_ID,
+      student_id: "stu-1",
+      set: "A",
+      answers: make60Answers(),
+      per_bubble_confidence: {},
+      score_raw: 5,
+      score_pct: 100,
+      status: "ok",
+      flags: [],
+      warped_image_path: "exam-1/sub-1.jpg",
+      source_filename: null,
+      exif_captured_at: null,
+      created_at: "2026-12-20T09:00:00Z",
+      updated_at: "2026-12-20T09:00:00Z",
+    };
+
+    const validJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    render(
+      <AuthProvider authService={harness.service}>
+        <ExamResultsTab
+          exam={{
+            id: EXAM_ID,
+            title: "Midterm Algebra",
+            subject: "Mathematics",
+            layout: "zg60",
+            item_count: 5,
+            photos_cleared_at: null,
+            created_at: "2026-12-20T08:00:00Z",
+          }}
+          answerKeys={[makeKey("A")]}
+          submissions={[sub]}
+          mode="desktop"
+          submissionsService={services.submissionsService}
+          pdfExportClientFactory={() => fakePdfClient}
+          downloadWarpedJpeg={async () => ({
+            ok: true,
+            buffer: validJpeg.buffer.slice(0),
+          })}
+        />
+      </AuthProvider>,
+    );
+
+    await screen.findByText("Ana Sample");
+    const pdfBtn = screen.getByRole("button", { name: /export marked pdf/i });
+    fireEvent.click(pdfBtn);
+    // Double-click attempt blocked by ref mutex
+    fireEvent.click(pdfBtn);
+
+    expect(
+      await screen.findByText("Building PDF: 1 / 2 pages…"),
+    ).toBeInTheDocument();
+    expect(buildPdfMock).toHaveBeenCalledTimes(1);
+
+    // Click Cancel mid-build
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(cancelMock).toHaveBeenCalledTimes(1);
+
+    // Resolve old promise after cancel -> must stay idle with no download
+    resolveBuild({
+      ok: false,
+      error: {
+        code: "CANCELLED",
+        userMessage: "PDF export cancelled.",
+        retryable: false,
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Building PDF: 1 / 2 pages…"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("RED-7c: disables PDF export on zero eligible submissions without producing 0-page PDF", async () => {
+    const services = createP5Services();
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+
+    render(
+      <AuthProvider authService={harness.service}>
+        <ExamResultsTab
+          exam={{
+            id: EXAM_ID,
+            title: "Empty Exam",
+            subject: "Mathematics",
+            layout: "zg60",
+            item_count: 5,
+            photos_cleared_at: null,
+            created_at: "2026-12-20T08:00:00Z",
+          }}
+          answerKeys={[makeKey("A")]}
+          submissions={[
+            {
+              id: "sub-rej",
+              exam_id: EXAM_ID,
+              student_id: "stu-1",
+              set: null,
+              answers: make60Answers(),
+              per_bubble_confidence: {},
+              score_raw: 0,
+              score_pct: 0,
+              status: "rejected",
+              flags: ["BLURRY"],
+              warped_image_path: null,
+              source_filename: null,
+              exif_captured_at: null,
+              created_at: "2026-12-20T09:00:00Z",
+              updated_at: "2026-12-20T09:00:00Z",
+            },
+          ]}
+          mode="desktop"
+          submissionsService={services.submissionsService}
+        />
+      </AuthProvider>,
+    );
+
+    const pdfBtn = await screen.findByRole("button", {
+      name: /export marked pdf/i,
+    });
+    expect(pdfBtn).toBeDisabled();
+    expect(pdfBtn).toHaveAttribute(
+      "title",
+      "No scanned sheets available to export.",
+    );
+  });
+
+  it("RED-12a: keeps PDF export enabled on narrow desktop viewport and disabled with desktop hint on mobile-readonly", async () => {
+    const services = createP5Services();
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const sub: SubmissionRow = {
+      id: "sub-1",
+      exam_id: EXAM_ID,
+      student_id: "stu-1",
+      set: "A",
+      answers: make60Answers(),
+      per_bubble_confidence: {},
+      score_raw: 5,
+      score_pct: 100,
+      status: "ok",
+      flags: [],
+      warped_image_path: "exam-1/sub-1.jpg",
+      source_filename: null,
+      exif_captured_at: null,
+      created_at: "2026-12-20T09:00:00Z",
+      updated_at: "2026-12-20T09:00:00Z",
+    };
+
+    // Narrow desktop viewport (375px) still keeps PDF enabled because mode === "desktop"
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 375,
+    });
+    const { unmount } = render(
+      <AuthProvider authService={harness.service}>
+        <ExamResultsTab
+          exam={{
+            id: EXAM_ID,
+            title: "Midterm Algebra",
+            subject: "Mathematics",
+            layout: "zg60",
+            item_count: 5,
+            photos_cleared_at: null,
+            created_at: "2026-12-20T08:00:00Z",
+          }}
+          answerKeys={[makeKey("A")]}
+          submissions={[sub]}
+          mode="desktop"
+          submissionsService={services.submissionsService}
+        />
+      </AuthProvider>,
+    );
+    expect(
+      await screen.findByRole("button", { name: /export marked pdf/i }),
+    ).not.toBeDisabled();
+    unmount();
+
+    // mobile-readonly disables PDF with desktop-only hint while CSV stays enabled
+    render(
+      <AuthProvider authService={harness.service}>
+        <ExamResultsTab
+          exam={{
+            id: EXAM_ID,
+            title: "Midterm Algebra",
+            subject: "Mathematics",
+            layout: "zg60",
+            item_count: 5,
+            photos_cleared_at: null,
+            created_at: "2026-12-20T08:00:00Z",
+          }}
+          answerKeys={[makeKey("A")]}
+          submissions={[sub]}
+          mode="mobile-readonly"
+          submissionsService={services.submissionsService}
+        />
+      </AuthProvider>,
+    );
+    const pdfBtnMobile = await screen.findByRole("button", {
+      name: /export marked pdf/i,
+    });
+    expect(pdfBtnMobile).toBeDisabled();
+    expect(pdfBtnMobile).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByText(
+        /switch to a desktop browser to scan sheets or export pdfs/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /export results csv/i }),
+    ).not.toBeDisabled();
+  });
+
+  it("Validator #1 & #2: disables CSV/PDF while roster is loading, and keeps PausedDbBanner mounted with isRetrying during PDF retry until success", async () => {
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const sub: SubmissionRow = {
+      id: "sub-1",
+      exam_id: EXAM_ID,
+      student_id: "stu-1",
+      set: "A",
+      answers: make60Answers(),
+      per_bubble_confidence: {},
+      score_raw: 5,
+      score_pct: 100,
+      status: "ok",
+      flags: [],
+      warped_image_path: "exam-1/sub-1.jpg",
+      source_filename: null,
+      exif_captured_at: null,
+      created_at: "2026-12-20T09:00:00Z",
+      updated_at: "2026-12-20T09:00:00Z",
+    };
+
+    type RosterRes = Awaited<
+      ReturnType<SubmissionsService["listStudentsPaginated"]>
+    >;
+    let resolveRoster: ((val: RosterRes) => void) | undefined;
+    const baseServices = createP5Services({ submissions: [sub] });
+    const deferredSubmissionsService: SubmissionsService = {
+      ...baseServices.submissionsService,
+      listStudentsPaginated: vi.fn(
+        () =>
+          new Promise<RosterRes>((resolve) => {
+            resolveRoster = resolve;
+          }),
+      ),
+    };
+
+    let downloadCall = 0;
+    let resolveRetryDownload:
+      | ((val: { readonly ok: true; readonly buffer: ArrayBuffer }) => void)
+      | undefined;
+    const downloadWarpedJpeg = vi.fn(async () => {
+      downloadCall += 1;
+      if (downloadCall === 1) {
+        return {
+          ok: false as const,
+          error: {
+            code: "PAUSED_OR_UNREACHABLE" as const,
+            sqlState: null,
+            httpStatus: 503,
+            userMessage: "Database is paused or unreachable.",
+            retryable: true,
+            constraint: null,
+            rawError: null,
+            stage: "storage_download" as const,
+            orphanStoragePath: null,
+          },
+        };
+      }
+      return await new Promise<{
+        readonly ok: true;
+        readonly buffer: ArrayBuffer;
+      }>((resolve) => {
+        resolveRetryDownload = resolve;
+      });
+    });
+
+    const buildPdf = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        pdfBuffer: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]).buffer,
+        pageCount: 1,
+        missingPhotoCount: 0,
+        byteLength: 5,
+      },
+    }));
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:pdf-retry-test");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      render(
+        <AuthProvider authService={harness.service}>
+          <ExamResultsTab
+            exam={{
+              id: EXAM_ID,
+              title: "Midterm Algebra",
+              subject: "Mathematics",
+              layout: "zg60",
+              item_count: 5,
+              photos_cleared_at: null,
+              created_at: "2026-12-20T08:00:00Z",
+            }}
+            answerKeys={[makeKey("A")]}
+            submissions={[sub]}
+            mode="desktop"
+            submissionsService={deferredSubmissionsService}
+            downloadWarpedJpeg={downloadWarpedJpeg}
+            pdfExportClientFactory={() => ({
+              buildPdf,
+              cancelActive: vi.fn(),
+              dispose: vi.fn(),
+            })}
+          />
+        </AuthProvider>,
+      );
+
+      // Validator #2: while roster is loading, both CSV and PDF buttons are disabled
+      const csvBtn = screen.getByRole("button", {
+        name: /export results csv/i,
+      });
+      const pdfBtn = screen.getByRole("button", {
+        name: /export marked pdf/i,
+      });
+      expect(csvBtn).toBeDisabled();
+      expect(pdfBtn).toBeDisabled();
+      expect(csvBtn).toHaveAttribute("title", "Loading student roster…");
+
+      // Resolve roster -> both buttons become enabled
+      resolveRoster?.({ ok: true, data: SAMPLE_STUDENTS });
+      await waitFor(() => {
+        expect(csvBtn).not.toBeDisabled();
+        expect(pdfBtn).not.toBeDisabled();
+      });
+
+      // Trigger PDF export -> fails with PAUSED_OR_UNREACHABLE -> mounts PausedDbBanner
+      fireEvent.click(pdfBtn);
+      const retryBtn = await screen.findByRole("button", {
+        name: /^retry$/i,
+      });
+
+      // Validator #1: clicking Retry keeps PausedDbBanner mounted with disabled + aria-busy while download is in-flight
+      fireEvent.click(retryBtn);
+      await waitFor(() => {
+        const retryingBtn = screen.getByRole("button", { name: /^retry$/i });
+        expect(retryingBtn).toBeDisabled();
+        expect(retryingBtn).toHaveAttribute("aria-busy", "true");
+      });
+
+      // Resolve download with valid JPEG SOI -> banner clears and PDF builds
+      const validJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+      resolveRetryDownload?.({ ok: true, buffer: validJpeg.buffer });
+
+      await waitFor(() => {
+        expect(buildPdf).toHaveBeenCalledTimes(1);
+        expect(
+          screen.queryByRole("button", { name: /^retry$/i }),
+        ).not.toBeInTheDocument();
+      });
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
   });
 });

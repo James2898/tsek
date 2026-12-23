@@ -1,4 +1,7 @@
-import type { MarkedSheetOverlayModel } from "@/domain/markedSheetOverlay";
+import {
+  MARKED_SHEET_OVERLAY_STYLES,
+  type MarkedSheetOverlayModel,
+} from "@/domain/markedSheetOverlay";
 import type { WarpedSheetImageState } from "@/hooks/useWarpedSheetImage";
 import type { AnswerChoice } from "@/services/database.types";
 import type { SubmissionsServiceError } from "@/services/submissionsService";
@@ -86,23 +89,25 @@ export function MarkedSheetView({
               y={heightPx / 2}
               textAnchor="middle"
               dominantBaseline="middle"
-              transform={`rotate(-32 ${widthPx / 2} ${heightPx / 2})`}
-              fill="rgba(184, 94, 0, 0.16)"
-              fontSize="112"
+              transform={`rotate(-${MARKED_SHEET_OVERLAY_STYLES.watermarkAngleDeg} ${widthPx / 2} ${heightPx / 2})`}
+              fill={MARKED_SHEET_OVERLAY_STYLES.watermarkColor.hex}
+              fillOpacity={MARKED_SHEET_OVERLAY_STYLES.watermarkOpacity}
+              fontSize={MARKED_SHEET_OVERLAY_STYLES.watermarkFontSizePx}
               fontWeight="800"
               letterSpacing="10"
             >
-              NEEDS REVIEW
+              {MARKED_SHEET_OVERLAY_STYLES.watermarkText}
             </text>
           )}
 
           {overlay.items.map((item) => {
             const firstBubble = item.bubbles[0];
+            const styles = MARKED_SHEET_OVERLAY_STYLES;
             return (
               <g key={item.itemNumber} data-item-number={item.itemNumber}>
                 {item.bubbles.map((b) => {
-                  const rx = Math.max(8, b.rxPx);
-                  const ry = Math.max(8, b.ryPx);
+                  const rx = Math.max(styles.minRadiusPx, b.rxPx);
+                  const ry = Math.max(styles.minRadiusPx, b.ryPx);
                   return (
                     <g key={b.choice}>
                       {b.visualRole === "correct_fill" && (
@@ -111,9 +116,10 @@ export function MarkedSheetView({
                           cy={b.cyPx}
                           rx={rx}
                           ry={ry}
-                          fill="rgba(88, 119, 30, 0.34)"
-                          stroke="#476117"
-                          strokeWidth="3.5"
+                          fill={styles.correctFill.fillColor.hex}
+                          fillOpacity={styles.correctFill.fillOpacity}
+                          stroke={styles.correctFill.strokeColor.hex}
+                          strokeWidth={styles.correctFill.strokeWidthPx}
                           data-visual-role="correct_fill"
                         />
                       )}
@@ -125,26 +131,27 @@ export function MarkedSheetView({
                             cy={b.cyPx}
                             rx={rx}
                             ry={ry}
-                            fill="rgba(192, 57, 43, 0.28)"
-                            stroke="#c0392b"
-                            strokeWidth="3.5"
+                            fill={styles.wrongMark.fillColor.hex}
+                            fillOpacity={styles.wrongMark.fillOpacity}
+                            stroke={styles.wrongMark.strokeColor.hex}
+                            strokeWidth={styles.wrongMark.strokeWidthPx}
                           />
                           <line
-                            x1={b.cxPx - rx * 0.55}
-                            y1={b.cyPx - ry * 0.55}
-                            x2={b.cxPx + rx * 0.55}
-                            y2={b.cyPx + ry * 0.55}
-                            stroke="#c0392b"
-                            strokeWidth="3.2"
+                            x1={b.cxPx - rx * styles.wrongMark.crossFactor}
+                            y1={b.cyPx - ry * styles.wrongMark.crossFactor}
+                            x2={b.cxPx + rx * styles.wrongMark.crossFactor}
+                            y2={b.cyPx + ry * styles.wrongMark.crossFactor}
+                            stroke={styles.wrongMark.strokeColor.hex}
+                            strokeWidth={styles.wrongMark.crossStrokeWidthPx}
                             strokeLinecap="round"
                           />
                           <line
-                            x1={b.cxPx + rx * 0.55}
-                            y1={b.cyPx - ry * 0.55}
-                            x2={b.cxPx - rx * 0.55}
-                            y2={b.cyPx + ry * 0.55}
-                            stroke="#c0392b"
-                            strokeWidth="3.2"
+                            x1={b.cxPx + rx * styles.wrongMark.crossFactor}
+                            y1={b.cyPx - ry * styles.wrongMark.crossFactor}
+                            x2={b.cxPx - rx * styles.wrongMark.crossFactor}
+                            y2={b.cyPx + ry * styles.wrongMark.crossFactor}
+                            stroke={styles.wrongMark.strokeColor.hex}
+                            strokeWidth={styles.wrongMark.crossStrokeWidthPx}
                             strokeLinecap="round"
                           />
                         </g>
@@ -154,11 +161,11 @@ export function MarkedSheetView({
                         <ellipse
                           cx={b.cxPx}
                           cy={b.cyPx}
-                          rx={rx + 2}
-                          ry={ry + 2}
+                          rx={rx + styles.keyOutline.radiusOffsetPx}
+                          ry={ry + styles.keyOutline.radiusOffsetPx}
                           fill="none"
-                          stroke="#476117"
-                          strokeWidth="3.5"
+                          stroke={styles.keyOutline.strokeColor.hex}
+                          strokeWidth={styles.keyOutline.strokeWidthPx}
                           data-visual-role="key_outline"
                         />
                       )}
@@ -167,11 +174,11 @@ export function MarkedSheetView({
                         <ellipse
                           cx={b.cxPx}
                           cy={b.cyPx}
-                          rx={rx + 2}
-                          ry={ry + 2}
+                          rx={rx + styles.blankKeyRing.radiusOffsetPx}
+                          ry={ry + styles.blankKeyRing.radiusOffsetPx}
                           fill="none"
-                          stroke="#c0392b"
-                          strokeWidth="3.5"
+                          stroke={styles.blankKeyRing.strokeColor.hex}
+                          strokeWidth={styles.blankKeyRing.strokeWidthPx}
                           data-visual-role="blank_key_ring"
                         />
                       )}
@@ -183,19 +190,22 @@ export function MarkedSheetView({
                             cy={b.cyPx}
                             rx={rx}
                             ry={ry}
-                            fill="rgba(184, 94, 0, 0.24)"
-                            stroke="#b85e00"
-                            strokeWidth="3.5"
+                            fill={styles.multiAmber.fillColor.hex}
+                            fillOpacity={styles.multiAmber.fillOpacity}
+                            stroke={styles.multiAmber.strokeColor.hex}
+                            strokeWidth={styles.multiAmber.strokeWidthPx}
                           />
                           {b.isKeyChoice && (
                             <ellipse
                               cx={b.cxPx}
                               cy={b.cyPx}
-                              rx={rx + 4}
-                              ry={ry + 4}
+                              rx={rx + styles.multiAmber.keyRingRadiusOffsetPx}
+                              ry={ry + styles.multiAmber.keyRingRadiusOffsetPx}
                               fill="none"
-                              stroke="#476117"
-                              strokeWidth="2.5"
+                              stroke={styles.multiAmber.keyRingStrokeColor.hex}
+                              strokeWidth={
+                                styles.multiAmber.keyRingStrokeWidthPx
+                              }
                             />
                           )}
                         </g>
@@ -207,9 +217,10 @@ export function MarkedSheetView({
                           cy={b.cyPx}
                           rx={rx}
                           ry={ry}
-                          fill="rgba(27, 54, 68, 0.22)"
-                          stroke="#1b3644"
-                          strokeWidth="3"
+                          fill={styles.detectedUngraded.fillColor.hex}
+                          fillOpacity={styles.detectedUngraded.fillOpacity}
+                          stroke={styles.detectedUngraded.strokeColor.hex}
+                          strokeWidth={styles.detectedUngraded.strokeWidthPx}
                           data-visual-role="detected_ungraded"
                         />
                       )}
@@ -218,12 +229,14 @@ export function MarkedSheetView({
                         <ellipse
                           cx={b.cxPx}
                           cy={b.cyPx}
-                          rx={rx + 5}
-                          ry={ry + 5}
+                          rx={rx + styles.lowConfidenceBorder.radiusOffsetPx}
+                          ry={ry + styles.lowConfidenceBorder.radiusOffsetPx}
                           fill="none"
-                          stroke="#b85e00"
-                          strokeWidth="3.5"
-                          strokeDasharray="6 4"
+                          stroke={styles.lowConfidenceBorder.strokeColor.hex}
+                          strokeWidth={styles.lowConfidenceBorder.strokeWidthPx}
+                          strokeDasharray={styles.lowConfidenceBorder.dashArrayPx.join(
+                            " ",
+                          )}
                           data-low-confidence="true"
                         />
                       )}
@@ -233,14 +246,19 @@ export function MarkedSheetView({
 
                 {item.state === "blank" && firstBubble && (
                   <text
-                    x={Math.max(4, firstBubble.cxPx - firstBubble.rxPx - 46)}
-                    y={firstBubble.cyPx + 4}
-                    fill="#c0392b"
-                    fontSize="13"
+                    x={Math.max(
+                      styles.blankLabel.minLeftPx,
+                      firstBubble.cxPx -
+                        firstBubble.rxPx -
+                        styles.blankLabel.offsetLeftPx,
+                    )}
+                    y={firstBubble.cyPx + styles.blankLabel.offsetDownPx}
+                    fill={styles.blankLabel.color.hex}
+                    fontSize={styles.blankLabel.fontSizePx}
                     fontWeight="800"
                     letterSpacing="0.5"
                   >
-                    BLANK
+                    {styles.blankLabel.text}
                   </text>
                 )}
               </g>

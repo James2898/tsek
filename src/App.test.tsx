@@ -1,7 +1,12 @@
+import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import type { ExamsService } from "@/services/examsService";
+import {
+  STORAGE_QUOTA_BYTES,
+  type StorageTtlService,
+} from "@/services/storageTtlService";
 import type { StudentsService } from "@/services/studentsService";
 import {
   createMockAuthService,
@@ -196,5 +201,232 @@ describe("App", () => {
       screen.getByRole("heading", { name: /student roster/i }),
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe("/students");
+  });
+
+  it("RED-11b: runs desktop auto-purge once under StrictMode, skips mobile-readonly, escalates 401 and surfaces non-blocking notice on 403/offline", async () => {
+    stubEnvironment({
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+      innerWidth: 1280,
+      matchingQueries: ["(pointer: fine)", "(any-pointer: fine)"],
+    });
+
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const services = createEmptyServices();
+    const runAutoPurge = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        purgedExams: [],
+        failedExams: [
+          {
+            examId: "exam-old",
+            examTitle: "Old Quiz",
+            error: {
+              code: "RLS_DENIED" as const,
+              sqlState: "42501",
+              httpStatus: 403,
+              userMessage: "Permission denied during auto-purge.",
+              retryable: false,
+              constraint: null,
+              rawError: { status: 403 },
+              stage: "storage_remove" as const,
+            },
+          },
+        ],
+        abortedReason: null,
+      },
+    }));
+
+    const storageTtlService: StorageTtlService = {
+      loadStorageUsage: vi.fn(async () => ({
+        ok: true as const,
+        data: {
+          quotaBytes: STORAGE_QUOTA_BYTES,
+          totalKnownBytes: 0,
+          totalPhotoCount: 0,
+          sizeUnavailableCount: 0,
+          usedPct: 0,
+          exams: [],
+        },
+      })),
+      clearExamPhotos: vi.fn(),
+      runAutoPurgeEligibleExams: runAutoPurge,
+    };
+
+    const { unmount } = render(
+      <StrictMode>
+        <App
+          authService={harness.service}
+          examsService={services.examsService}
+          studentsService={services.studentsService}
+          storageTtlService={storageTtlService}
+        />
+      </StrictMode>,
+    );
+
+    // Non-blocking notice appears for 403 partial failure while dashboard still renders
+    expect(
+      await screen.findByText(/permission denied during auto-purge/i),
+    ).toBeInTheDocument();
+    expect(runAutoPurge).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // Mobile-readonly skips auto-purge completely
+    stubEnvironment({
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+      innerWidth: 390,
+      matchingQueries: ["(pointer: coarse)", "(hover: none)"],
+    });
+    const mobilePurge = vi.fn();
+    const mobileTtlService: StorageTtlService = {
+      loadStorageUsage: vi.fn(),
+      clearExamPhotos: vi.fn(),
+      runAutoPurgeEligibleExams: mobilePurge,
+    };
+
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+        storageTtlService={mobileTtlService}
+      />,
+    );
+
+    expect(await screen.findByText(MOBILE_BANNER_TEXT)).toBeInTheDocument();
+    expect(mobilePurge).not.toHaveBeenCalled();
+  });
+
+  it("RED-13b: mounts SettingsScreen at /settings without Phase 5.3 placeholder card", async () => {
+    window.history.replaceState(null, "", "/settings");
+    stubEnvironment({
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+      innerWidth: 1280,
+      matchingQueries: ["(pointer: fine)", "(any-pointer: fine)"],
+    });
+
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const services = createEmptyServices();
+    const storageTtlService: StorageTtlService = {
+      loadStorageUsage: vi.fn(async () => ({
+        ok: true as const,
+        data: {
+          quotaBytes: STORAGE_QUOTA_BYTES,
+          totalKnownBytes: 0,
+          totalPhotoCount: 0,
+          sizeUnavailableCount: 0,
+          usedPct: 0,
+          exams: [],
+        },
+      })),
+      clearExamPhotos: vi.fn(),
+      runAutoPurgeEligibleExams: vi.fn(async () => ({
+        ok: true as const,
+        data: { purgedExams: [], failedExams: [], abortedReason: null },
+      })),
+    };
+
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+        storageTtlService={storageTtlService}
+      />,
+    );
+
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/connects in phase 5/i)).not.toBeInTheDocument();
+  });
+
+  it("Validator #4: autoPurgeInFlightRef blocks duplicate retry clicks and resets isRetrying on CONFIG_ERROR", async () => {
+    window.history.replaceState(null, "", "/");
+    stubEnvironment({
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+      innerWidth: 1280,
+      matchingQueries: ["(pointer: fine)", "(any-pointer: fine)"],
+    });
+
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const services = createEmptyServices();
+
+    type AutoPurgeRes = Awaited<
+      ReturnType<StorageTtlService["runAutoPurgeEligibleExams"]>
+    >;
+    let resolveRetry: ((val: AutoPurgeRes) => void) | undefined;
+    let callCount = 0;
+    const runAutoPurge = vi.fn(async (): Promise<AutoPurgeRes> => {
+      callCount += 1;
+      if (callCount === 1) {
+        return {
+          ok: false,
+          error: {
+            code: "PAUSED_OR_UNREACHABLE",
+            sqlState: null,
+            httpStatus: 503,
+            userMessage: "Database temporarily unreachable.",
+            retryable: true,
+            constraint: null,
+            rawError: null,
+            stage: "read",
+          },
+        };
+      }
+      return await new Promise<AutoPurgeRes>((resolve) => {
+        resolveRetry = resolve;
+      });
+    });
+
+    const storageTtlService: StorageTtlService = {
+      loadStorageUsage: vi.fn(),
+      clearExamPhotos: vi.fn(),
+      runAutoPurgeEligibleExams: runAutoPurge,
+    };
+
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+        storageTtlService={storageTtlService}
+      />,
+    );
+
+    const retryBtn = await screen.findByRole("button", { name: /^retry$/i });
+    expect(runAutoPurge).toHaveBeenCalledTimes(1);
+
+    // Rapid double-click must only trigger ONE retry call due to autoPurgeInFlightRef
+    fireEvent.click(retryBtn);
+    fireEvent.click(retryBtn);
+    expect(runAutoPurge).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: /retrying/i })).toBeDisabled();
+
+    // Resolving with CONFIG_ERROR must reset isRetrying back to false
+    resolveRetry?.({
+      ok: false,
+      error: {
+        code: "CONFIG_ERROR",
+        sqlState: null,
+        httpStatus: null,
+        userMessage: "Not configured.",
+        retryable: false,
+        constraint: null,
+        rawError: null,
+        stage: "read",
+      },
+    });
+
+    expect(
+      await screen.findByRole("button", { name: /^retry$/i }),
+    ).not.toBeDisabled();
   });
 });

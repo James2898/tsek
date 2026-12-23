@@ -563,8 +563,37 @@ describe("P3.2 Exams Dashboard, Detail & Answer Key Editor", () => {
       screen.getByRole("button", { name: /open review queue/i }),
     ).not.toBeDisabled();
     expect(
-      screen.getByText("Available in Phase 5.3"),
+      screen.queryByText("Available in Phase 5.3"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("RED-13a: replaces CSV_EXPORT, PDF_EXPORT, and PHOTO_CLEANUP placeholders with live controls", async () => {
+    window.history.replaceState(null, "", `/exams/${EXAM_ID}`);
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const services = createInMemoryServices();
+
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Midterm Algebra" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/available in phase 5\.3/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /export results csv/i }),
+    ).not.toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /manage storage|clear exam photos/i }),
+    ).not.toBeDisabled();
   });
 
   it("blocks Save on missing active items when increasing item_count and surfaces Retry Rescore on partial rescore failure (AC-16, AC-22)", async () => {

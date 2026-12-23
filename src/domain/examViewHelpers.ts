@@ -25,14 +25,11 @@ export const EMPTY_SUBMISSIONS: readonly SubmissionRow[] = [];
 export const EXAM_SETS: readonly ExamSet[] = ["A", "B", "C", "D"];
 export const ANSWER_CHOICES: readonly AnswerChoice[] = ["A", "B", "C", "D"];
 
-// Fallback hints for Phase 5.3 disabled controls & capability gates
+// Capability & configuration hints for disabled controls
 export const PHASE_HINTS = {
   SCAN_UPLOAD: "Sheet scanning & upload available in Phase 4.",
   RESULTS_VIEW: "Results & sheet overlays available in Phase 5.",
   REVIEW_QUEUE: "Review Queue available in Phase 5.",
-  CSV_EXPORT: "Available in Phase 5.3",
-  PDF_EXPORT: "Available in Phase 5.3",
-  PHOTO_CLEANUP: "Available in Phase 5.3",
   SCAN_DESKTOP_ONLY:
     "Switch to a desktop browser to scan sheets or export PDFs.",
   REVIEW_DESKTOP_ONLY:
