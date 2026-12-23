@@ -563,6 +563,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "ok",
           flags: [],
           warped_image_path: "exam-1/sub-ok.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -579,6 +580,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "rejected",
           flags: ["MARKS_NOT_FOUND"],
           warped_image_path: null,
+          source_filename: null,
           exif_captured_at: null,
           created_at: "2026-12-20T09:05:00Z",
           updated_at: "2026-12-20T09:05:00Z",
@@ -644,6 +646,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "flagged",
           flags: ["LOW_CONFIDENCE:2"],
           warped_image_path: "exam-1/sub-low.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -696,6 +699,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "flagged",
           flags: ["QR_NO_MATCH"],
           warped_image_path: "exam-1/sub-unmatched.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -712,6 +716,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "ok",
           flags: [],
           warped_image_path: "exam-1/sub-existing.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T08:50:00Z",
           created_at: "2026-12-20T08:50:00Z",
           updated_at: "2026-12-20T08:50:00Z",
@@ -749,9 +754,30 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
       await screen.findByText(/already exists/i),
     ).toBeInTheDocument();
 
-    // Assign existing Ana Sample (stu-1) -> triggers DUPLICATE_STUDENT on BOTH
+    // Assign existing Ana Sample (stu-1) -> requires two-step inline confirmation with duplicate warning
     const selectBtn = screen.getByRole("button", { name: /assign ana sample/i });
+    expect(within(selectBtn).getByText(/has scan/i)).toBeInTheDocument();
     fireEvent.click(selectBtn);
+
+    // First click must NOT mutate immediately
+    expect(services.spies.updateSubmissionReview).not.toHaveBeenCalled();
+    expect(selectBtn).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByText(
+        /ana sample already has a submission in this exam.*DUPLICATE_STUDENT/i,
+      ),
+    ).toBeInTheDocument();
+
+    // Cancel aborts with 0 mutation calls
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(services.spies.updateSubmissionReview).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText(/already has a submission in this exam/i),
+    ).not.toBeInTheDocument();
+
+    // Re-select and confirm -> triggers DUPLICATE_STUDENT on BOTH
+    fireEvent.click(selectBtn);
+    fireEvent.click(screen.getByRole("button", { name: /confirm assign/i }));
 
     await waitFor(() => {
       expect(services.spies.updateSubmissionReview).toHaveBeenCalledTimes(1);
@@ -782,6 +808,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "flagged",
           flags: ["DUPLICATE_STUDENT"],
           warped_image_path: "exam-1/sub-older.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T08:00:00Z",
           created_at: "2026-12-20T08:05:00Z",
           updated_at: "2026-12-20T08:05:00Z",
@@ -798,6 +825,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "flagged",
           flags: ["DUPLICATE_STUDENT"],
           warped_image_path: "exam-1/sub-newer.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:05:00Z",
           updated_at: "2026-12-20T09:05:00Z",
@@ -820,6 +848,26 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
     });
     expect(keepButtons).toHaveLength(2);
     fireEvent.click(keepButtons[0]!);
+
+    // First click must NOT delete immediately; shows inline confirmation
+    expect(services.spies.resolveDuplicateGroup).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/keep this scan and permanently delete 1 other scan/i),
+    ).toBeInTheDocument();
+
+    // Cancel aborts with 0 mutation calls
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(services.spies.resolveDuplicateGroup).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText(/keep this scan and permanently delete/i),
+    ).not.toBeInTheDocument();
+
+    // Re-click Keep This Scan and Confirm Keep
+    const keepButtonsAfterCancel = screen.getAllByRole("button", {
+      name: /keep this scan/i,
+    });
+    fireEvent.click(keepButtonsAfterCancel[0]!);
+    fireEvent.click(screen.getByRole("button", { name: /confirm keep/i }));
 
     await waitFor(() => {
       expect(services.spies.resolveDuplicateGroup).toHaveBeenCalledTimes(1);
@@ -854,6 +902,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "ok",
           flags: [],
           warped_image_path: "exam-1/sub-1.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -914,6 +963,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "flagged",
           flags: ["BLANK_ITEM:1"],
           warped_image_path: "exam-1/sub-flag.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -961,6 +1011,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "rejected",
           flags: ["MARKS_NOT_FOUND"],
           warped_image_path: null,
+          source_filename: null,
           exif_captured_at: null,
           created_at: "2026-12-20T09:05:00Z",
           updated_at: "2026-12-20T09:05:00Z",
@@ -981,6 +1032,25 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
       name: /dismiss rejected/i,
     });
     fireEvent.click(dismissBtn);
+
+    // First click must NOT delete immediately; shows inline confirmation
+    expect(services.spies.dismissRejectedSubmission).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/permanently delete this rejected scan/i),
+    ).toBeInTheDocument();
+
+    // Cancel aborts with 0 mutation calls
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(services.spies.dismissRejectedSubmission).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText(/permanently delete this rejected scan/i),
+    ).not.toBeInTheDocument();
+
+    // Re-click Dismiss Rejected Scan and Confirm Dismiss
+    fireEvent.click(
+      screen.getByRole("button", { name: /dismiss rejected/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /confirm dismiss/i }));
 
     await waitFor(() => {
       expect(services.spies.dismissRejectedSubmission).toHaveBeenCalledWith(
@@ -1009,6 +1079,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "flagged",
           flags: ["BLANK_ITEM:1"],
           warped_image_path: "exam-1/sub-paused.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -1057,6 +1128,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "ok",
           flags: [],
           warped_image_path: "exam-1/sub-bug007.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -1114,6 +1186,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "ok",
           flags: [],
           warped_image_path: "exam-1/sub-bug015.jpg",
+          source_filename: null,
           exif_captured_at: "2026-12-20T09:00:00Z",
           created_at: "2026-12-20T09:00:00Z",
           updated_at: "2026-12-20T09:00:00Z",
@@ -1172,6 +1245,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
           status: "rejected",
           flags: ["UNREADABLE_FILE"],
           warped_image_path: "exam-1/sub-rej-img.jpg",
+          source_filename: null,
           exif_captured_at: null,
           created_at: "2026-12-20T09:05:00Z",
           updated_at: "2026-12-20T09:05:00Z",
@@ -1192,6 +1266,8 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
       name: /dismiss rejected/i,
     });
     fireEvent.click(dismissBtn);
+    expect(services.spies.dismissRejectedSubmission).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /confirm dismiss/i }));
 
     await waitFor(() => {
       expect(services.spies.dismissRejectedSubmission).toHaveBeenCalledWith(
@@ -1235,6 +1311,7 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
         status: "ok",
         flags: [],
         warped_image_path: null,
+        source_filename: null,
         exif_captured_at: null,
         created_at: "2026-12-20T09:00:00Z",
         updated_at: "2026-12-20T09:00:00Z",
@@ -1277,5 +1354,244 @@ describe("P5.1 + P5.2 MarkedSheetView, Results Tab, Drawer & Review Queue", () =
     // Retry succeeds -> renders hydrated exam detail
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(await screen.findByText(/midterm algebra/i)).toBeInTheDocument();
+  });
+
+  it("displays source_filename in Review Queue list, inspector header, duplicate cards, and rejected card", async () => {
+    window.history.replaceState(null, "", `/exams/${EXAM_ID}?tab=review`);
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const services = createP5Services({
+      submissions: [
+        {
+          id: "sub-flag-name",
+          exam_id: EXAM_ID,
+          student_id: "stu-2",
+          set: "A",
+          answers: make60Answers({ 1: "A", 2: "B", 3: "C", 4: "D", 5: "A" }),
+          per_bubble_confidence: {},
+          score_raw: 5,
+          score_pct: 100,
+          status: "flagged",
+          flags: ["LOW_CONFIDENCE:1"],
+          warped_image_path: "exam-1/sub-flag-name.jpg",
+          source_filename: "IMG_FLAG_001.JPG",
+          exif_captured_at: "2026-12-20T09:00:00Z",
+          created_at: "2026-12-20T09:05:00Z",
+          updated_at: "2026-12-20T09:05:00Z",
+        },
+        {
+          id: "sub-dup-1",
+          exam_id: EXAM_ID,
+          student_id: "stu-1",
+          set: "A",
+          answers: make60Answers({ 1: "A", 2: "B", 3: "C", 4: "D", 5: "A" }),
+          per_bubble_confidence: {},
+          score_raw: 5,
+          score_pct: 100,
+          status: "flagged",
+          flags: ["DUPLICATE_STUDENT"],
+          warped_image_path: "exam-1/sub-dup-1.jpg",
+          source_filename: "DUP_OLDER.JPG",
+          exif_captured_at: "2026-12-20T08:00:00Z",
+          created_at: "2026-12-20T08:05:00Z",
+          updated_at: "2026-12-20T08:05:00Z",
+        },
+        {
+          id: "sub-dup-2",
+          exam_id: EXAM_ID,
+          student_id: "stu-1",
+          set: "A",
+          answers: make60Answers({ 1: "A", 2: "B", 3: "C", 4: "D", 5: "A" }),
+          per_bubble_confidence: {},
+          score_raw: 5,
+          score_pct: 100,
+          status: "flagged",
+          flags: ["DUPLICATE_STUDENT"],
+          warped_image_path: "exam-1/sub-dup-2.jpg",
+          source_filename: "DUP_NEWER.JPG",
+          exif_captured_at: "2026-12-20T09:00:00Z",
+          created_at: "2026-12-20T09:05:00Z",
+          updated_at: "2026-12-20T09:05:00Z",
+        },
+        {
+          id: "sub-rej-name",
+          exam_id: EXAM_ID,
+          student_id: null,
+          set: null,
+          answers: make60Answers({}),
+          per_bubble_confidence: {},
+          score_raw: 0,
+          score_pct: 0,
+          status: "rejected",
+          flags: ["MARKS_NOT_FOUND"],
+          warped_image_path: null,
+          source_filename: "BAD_PHOTO_99.HEIC",
+          exif_captured_at: null,
+          created_at: "2026-12-20T09:10:00Z",
+          updated_at: "2026-12-20T09:10:00Z",
+        },
+      ],
+    });
+
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+        submissionsService={services.submissionsService}
+      />,
+    );
+
+    // Queue list shows filenames
+    const queueList = await screen.findByLabelText(/flagged queue list/i);
+    expect(within(queueList).getByText("IMG_FLAG_001.JPG")).toBeInTheDocument();
+    expect(within(queueList).getByText("DUP_OLDER.JPG")).toBeInTheDocument();
+    expect(within(queueList).getByText("DUP_NEWER.JPG")).toBeInTheDocument();
+    expect(within(queueList).getByText("BAD_PHOTO_99.HEIC")).toBeInTheDocument();
+
+    // Active inspector header shows filename
+    const inspector = screen.getByLabelText(/review inspector/i);
+    expect(
+      within(inspector).getByText("File: IMG_FLAG_001.JPG"),
+    ).toBeInTheDocument();
+
+    // Selecting duplicate shows both filenames on DuplicateCompareCard
+    fireEvent.click(within(queueList).getByText("DUP_OLDER.JPG"));
+    expect(within(inspector).getByText("DUP_OLDER.JPG")).toBeInTheDocument();
+    expect(within(inspector).getByText("DUP_NEWER.JPG")).toBeInTheDocument();
+
+    // Selecting rejected shows filename in header and rejected banner
+    fireEvent.click(within(queueList).getByText("BAD_PHOTO_99.HEIC"));
+    expect(
+      within(inspector).getByText("File: BAD_PHOTO_99.HEIC"),
+    ).toBeInTheDocument();
+    expect(
+      within(inspector).getByText(/BAD_PHOTO_99\.HEIC: This scan was rejected/i),
+    ).toBeInTheDocument();
+  });
+
+  it("inline student assignment confirmation differentiates neutral vs amber duplicate warning and resets on submission switch", async () => {
+    window.history.replaceState(null, "", `/exams/${EXAM_ID}?tab=review`);
+    const harness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const services = createP5Services({
+      submissions: [
+        {
+          id: "sub-unmatched-1",
+          exam_id: EXAM_ID,
+          student_id: null,
+          set: "A",
+          answers: make60Answers({ 1: "A", 2: "B", 3: "C", 4: "D", 5: "A" }),
+          per_bubble_confidence: {},
+          score_raw: 5,
+          score_pct: 100,
+          status: "flagged",
+          flags: ["QR_NO_MATCH"],
+          warped_image_path: "exam-1/sub-unmatched-1.jpg",
+          source_filename: "SHEET_01.JPG",
+          exif_captured_at: "2026-12-20T09:00:00Z",
+          created_at: "2026-12-20T09:00:00Z",
+          updated_at: "2026-12-20T09:00:00Z",
+        },
+        {
+          id: "sub-unmatched-2",
+          exam_id: EXAM_ID,
+          student_id: null,
+          set: "A",
+          answers: make60Answers({ 1: "A", 2: "B", 3: "C", 4: "D", 5: "A" }),
+          per_bubble_confidence: {},
+          score_raw: 5,
+          score_pct: 100,
+          status: "flagged",
+          flags: ["QR_NO_MATCH"],
+          warped_image_path: "exam-1/sub-unmatched-2.jpg",
+          source_filename: "SHEET_02.JPG",
+          exif_captured_at: "2026-12-20T09:01:00Z",
+          created_at: "2026-12-20T09:01:00Z",
+          updated_at: "2026-12-20T09:01:00Z",
+        },
+        {
+          id: "sub-ana-ok",
+          exam_id: EXAM_ID,
+          student_id: "stu-1",
+          set: "A",
+          answers: make60Answers({ 1: "A", 2: "B", 3: "C", 4: "D", 5: "A" }),
+          per_bubble_confidence: {},
+          score_raw: 5,
+          score_pct: 100,
+          status: "ok",
+          flags: [],
+          warped_image_path: "exam-1/sub-ana-ok.jpg",
+          source_filename: "ANA_OK.JPG",
+          exif_captured_at: "2026-12-20T08:50:00Z",
+          created_at: "2026-12-20T08:50:00Z",
+          updated_at: "2026-12-20T08:50:00Z",
+        },
+        {
+          id: "sub-ben-rejected",
+          exam_id: EXAM_ID,
+          student_id: "stu-2",
+          set: null,
+          answers: make60Answers({}),
+          per_bubble_confidence: {},
+          score_raw: 0,
+          score_pct: 0,
+          status: "rejected",
+          flags: ["MARKS_NOT_FOUND"],
+          warped_image_path: null,
+          source_filename: "BEN_REJ.JPG",
+          exif_captured_at: null,
+          created_at: "2026-12-20T08:55:00Z",
+          updated_at: "2026-12-20T08:55:00Z",
+        },
+      ],
+    });
+
+    render(
+      <App
+        authService={harness.service}
+        examsService={services.examsService}
+        studentsService={services.studentsService}
+        submissionsService={services.submissionsService}
+      />,
+    );
+
+    const anaBtn = await screen.findByRole("button", {
+      name: /assign ana sample/i,
+    });
+    const benBtn = screen.getByRole("button", { name: /assign ben example/i });
+
+    // Ana has an active non-rejected submission -> "Has scan" badge shown
+    expect(within(anaBtn).getByText(/has scan/i)).toBeInTheDocument();
+    // Ben only has a rejected submission -> NO "Has scan" badge
+    expect(within(benBtn).queryByText(/has scan/i)).not.toBeInTheDocument();
+
+    // Selecting Ana shows amber duplicate warning banner
+    fireEvent.click(anaBtn);
+    const dupWarningText = screen.getByText(
+      /ana sample already has a submission in this exam.*DUPLICATE_STUDENT/i,
+    );
+    expect(dupWarningText.closest(".alert-amber")).not.toBeNull();
+    expect(services.spies.updateSubmissionReview).not.toHaveBeenCalled();
+
+    // Switching to Ben shows neutral/olive confirmation without duplicate warning
+    fireEvent.click(benBtn);
+    const neutralText = screen.getByText(
+      /assign ben example \(10-a\) to this sheet\?/i,
+    );
+    expect(neutralText.closest(".alert-olive")).not.toBeNull();
+    expect(
+      screen.queryByText(/already has a submission in this exam/i),
+    ).not.toBeInTheDocument();
+
+    // Switching active submission in the queue resets pendingStudentId
+    const queueList = screen.getByLabelText(/flagged queue list/i);
+    fireEvent.click(within(queueList).getByText("SHEET_02.JPG"));
+    expect(
+      screen.queryByText(/assign ben example \(10-a\) to this sheet\?/i),
+    ).not.toBeInTheDocument();
+    expect(services.spies.updateSubmissionReview).not.toHaveBeenCalled();
   });
 });

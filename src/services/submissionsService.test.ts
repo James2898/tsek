@@ -91,6 +91,8 @@ function createMockSupabaseForSubmissions(opts?: {
                     flags: (payload.flags as string[]) ?? [],
                     warped_image_path:
                       (payload.warped_image_path as string | null) ?? null,
+                    source_filename:
+                      (payload.source_filename as string | null) ?? null,
                     exif_captured_at:
                       (payload.exif_captured_at as string | null) ?? null,
                     created_at: "2026-12-22T09:00:00Z",

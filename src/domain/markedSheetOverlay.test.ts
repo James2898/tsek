@@ -3,6 +3,7 @@ import {
   computeAbsentStudents,
   computeMarkedSheetOverlayModel,
   computeReviewFilterCounts,
+  getSubmissionDisplayFilename,
   matchesReviewFilter,
   planBubbleOverride,
   planSetOverride,
@@ -58,6 +59,7 @@ function makeSubmission(overrides: Partial<SubmissionRow> = {}): SubmissionRow {
     status: "ok",
     flags: [],
     warped_image_path: "exam-1/sub-1.jpg",
+    source_filename: null,
     exif_captured_at: "2026-12-20T08:10:00Z",
     created_at: "2026-12-20T08:15:00Z",
     updated_at: "2026-12-20T08:15:00Z",
@@ -398,5 +400,42 @@ describe("markedSheetOverlay domain (P5.1 + P5.2)", () => {
     expect(counts.rejected).toBe(1);
     expect(matchesReviewFilter(submissions[2]!, "ambiguous_set")).toBe(true);
     expect(matchesReviewFilter(submissions[1]!, "rejected")).toBe(true);
+  });
+
+  it("getSubmissionDisplayFilename prefers trimmed source_filename, falls back to warped_image_path basename, and returns null when both absent", () => {
+    expect(
+      getSubmissionDisplayFilename({
+        source_filename: "  IMG_2048.JPG  ",
+        warped_image_path: "exam-1/sub-1.jpg",
+      }),
+    ).toBe("IMG_2048.JPG");
+
+    expect(
+      getSubmissionDisplayFilename({
+        source_filename: "   ",
+        warped_image_path: "exam-1/nested/sub-2.jpg",
+      }),
+    ).toBe("sub-2.jpg");
+
+    expect(
+      getSubmissionDisplayFilename({
+        source_filename: null,
+        warped_image_path: "legacy-sheet.jpg",
+      }),
+    ).toBe("legacy-sheet.jpg");
+
+    expect(
+      getSubmissionDisplayFilename({
+        source_filename: null,
+        warped_image_path: null,
+      }),
+    ).toBeNull();
+
+    expect(
+      getSubmissionDisplayFilename({
+        source_filename: "",
+        warped_image_path: "   ",
+      }),
+    ).toBeNull();
   });
 });

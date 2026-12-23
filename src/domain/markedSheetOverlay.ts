@@ -629,3 +629,24 @@ export function computeAbsentStudents(
   }
   return students.filter((stu) => !presentStudentIds.has(stu.id));
 }
+
+/**
+ * Returns the original uploaded filename when recorded, falling back to the
+ * Storage object basename from `warped_image_path`, or `null` when neither exists.
+ */
+export function getSubmissionDisplayFilename(submission: {
+  readonly source_filename?: string | null;
+  readonly warped_image_path?: string | null;
+}): string | null {
+  const source = submission.source_filename?.trim();
+  if (source) {
+    return source;
+  }
+  const path = submission.warped_image_path?.trim();
+  if (!path) {
+    return null;
+  }
+  const lastSlash = path.lastIndexOf("/");
+  const base = lastSlash >= 0 ? path.slice(lastSlash + 1).trim() : path;
+  return base.length > 0 ? base : null;
+}

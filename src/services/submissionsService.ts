@@ -128,6 +128,7 @@ export type PersistScannedSheetInput =
       readonly detectedSet: DetectedSetToken;
       readonly studentMatch: QrMatchResult;
       readonly exifCapturedAt: string | null;
+      readonly sourceFilename?: string | null;
       readonly warpedJpeg: Blob;
     }
   | {
@@ -136,6 +137,7 @@ export type PersistScannedSheetInput =
       readonly examId: string;
       readonly rejectionFlag: ClientRejectedSheetFlag;
       readonly exifCapturedAt: string | null;
+      readonly sourceFilename?: string | null;
     };
 
 export interface SignedWarpedSheetUrl {
@@ -1027,6 +1029,7 @@ export function createSubmissionsService(deps?: {
           status: "rejected",
           flags: [input.rejectionFlag],
           warped_image_path: null,
+          source_filename: input.sourceFilename ?? null,
           exif_captured_at: input.exifCapturedAt,
         };
 
@@ -1218,6 +1221,7 @@ export function createSubmissionsService(deps?: {
         status: scored.data.status,
         flags: [...scored.data.flags],
         warped_image_path: storagePath,
+        source_filename: input.sourceFilename ?? null,
         exif_captured_at: input.exifCapturedAt,
       };
 

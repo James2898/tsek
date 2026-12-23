@@ -950,6 +950,16 @@
   gap: 8px;
 }
 
+.review-queue-item__file {
+  margin: 0;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--slate-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .review-queue-item__flags {
   display: flex;
   gap: 4px;
@@ -993,6 +1003,29 @@
 .review-student-option {
   width: 100%;
   justify-content: space-between;
+}
+
+.review-student-option--selected {
+  border-color: var(--olive);
+  background: var(--olive-soft);
+}
+
+.review-student-option__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-inline-confirm {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.review-inline-confirm__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .duplicate-compare-grid {

@@ -602,6 +602,22 @@ export function validateSubmissionInput(input: unknown): ValidationResult<Submis
     }
   }
 
+  const rawSourceFilename = readProp(input, "source_filename");
+  let sourceFilename: string | null | undefined;
+  if (rawSourceFilename === undefined || rawSourceFilename === null) {
+    sourceFilename = rawSourceFilename;
+  } else if (typeof rawSourceFilename !== "string") {
+    issues.push({
+      field: "source_filename",
+      code: "INVALID_TYPE",
+      message: "source_filename must be a string or null.",
+    });
+  } else {
+    const trimmedFilename = rawSourceFilename.trim();
+    sourceFilename =
+      trimmedFilename.length === 0 ? null : trimmedFilename.slice(0, 255);
+  }
+
   const exifCapturedAt = validateOptionalTimestamp(input, "exif_captured_at", true, issues);
   const createdAt = validateOptionalTimestamp(input, "created_at", false, issues);
   const updatedAt = validateOptionalTimestamp(input, "updated_at", false, issues);
@@ -622,6 +638,7 @@ export function validateSubmissionInput(input: unknown): ValidationResult<Submis
     ...(studentId !== undefined ? { student_id: studentId } : {}),
     ...(examSet !== undefined ? { set: examSet } : {}),
     ...(warpedImagePath !== undefined ? { warped_image_path: warpedImagePath } : {}),
+    ...(sourceFilename !== undefined ? { source_filename: sourceFilename } : {}),
     ...(exifCapturedAt !== undefined ? { exif_captured_at: exifCapturedAt } : {}),
     ...(createdAt !== undefined && createdAt !== null ? { created_at: createdAt } : {}),
     ...(updatedAt !== undefined && updatedAt !== null ? { updated_at: updatedAt } : {}),

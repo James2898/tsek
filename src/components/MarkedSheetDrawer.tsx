@@ -12,7 +12,10 @@ import {
   formatScorePct,
   formatUtcTimestampLabel,
 } from "@/domain/examViewHelpers";
-import { computeMarkedSheetOverlayModel } from "@/domain/markedSheetOverlay";
+import {
+  computeMarkedSheetOverlayModel,
+  getSubmissionDisplayFilename,
+} from "@/domain/markedSheetOverlay";
 import { DEFAULT_ZG60_LAYOUT } from "@/domain/zg60Layout";
 import { useAuth } from "@/hooks/useAuth";
 import { useModalKeyboardGuard } from "@/hooks/useModalKeyboardGuard";
@@ -156,6 +159,7 @@ export function MarkedSheetDrawer({
   };
 
   const timestampSource = submission.exif_captured_at ?? submission.created_at;
+  const displayFilename = getSubmissionDisplayFilename(submission);
   const statusPillClass =
     submission.status === "ok" || submission.status === "resolved"
       ? "pill-olive"
@@ -212,6 +216,11 @@ export function MarkedSheetDrawer({
           <span className="pill pill-slate">
             {formatUtcTimestampLabel(timestampSource)}
           </span>
+          {displayFilename && (
+            <span className="pill pill-slate" title={displayFilename}>
+              {displayFilename}
+            </span>
+          )}
         </div>
 
         {submission.flags.length > 0 && (

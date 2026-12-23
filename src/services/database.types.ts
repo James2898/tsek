@@ -123,6 +123,7 @@ export interface Database {
           status: SubmissionStatus;
           flags: string[];
           warped_image_path: string | null;
+          source_filename: string | null;
           exif_captured_at: string | null;
           created_at: string;
           updated_at: string;
@@ -139,6 +140,7 @@ export interface Database {
           status: SubmissionStatus;
           flags?: string[];
           warped_image_path?: string | null;
+          source_filename?: string | null;
           exif_captured_at?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -155,6 +157,7 @@ export interface Database {
           status?: SubmissionStatus;
           flags?: string[];
           warped_image_path?: string | null;
+          source_filename?: string | null;
           exif_captured_at?: string | null;
           created_at?: string;
           updated_at?: string;

@@ -37,9 +37,9 @@ export const EXAM_SELECT_COLUMNS =
 export const ANSWER_KEY_SELECT_COLUMNS =
   "id, exam_id, set, answers, updated_at" as const;
 export const SUBMISSION_SUMMARY_SELECT_COLUMNS =
-  "id, exam_id, student_id, set, score_raw, score_pct, status, flags, warped_image_path, exif_captured_at, created_at, updated_at" as const;
+  "id, exam_id, student_id, set, score_raw, score_pct, status, flags, warped_image_path, source_filename, exif_captured_at, created_at, updated_at" as const;
 export const SUBMISSION_FULL_SELECT_COLUMNS =
-  "id, exam_id, student_id, set, answers, per_bubble_confidence, score_raw, score_pct, status, flags, warped_image_path, exif_captured_at, created_at, updated_at" as const;
+  "id, exam_id, student_id, set, answers, per_bubble_confidence, score_raw, score_pct, status, flags, warped_image_path, source_filename, exif_captured_at, created_at, updated_at" as const;
 
 export type SubmissionSummaryRow = Omit<
   SubmissionRow,

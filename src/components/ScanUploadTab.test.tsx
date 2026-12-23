@@ -156,6 +156,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
           flags: [],
           warped_image_path:
             input.outcome === "rejected" ? null : `${EXAM_ID}/${input.submissionId}.jpg`,
+          source_filename: input.sourceFilename ?? null,
           exif_captured_at: null,
           created_at: "2026-12-22T09:00:00Z",
           updated_at: "2026-12-22T09:00:00Z",
@@ -261,6 +262,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
             status: "ok" as const,
             flags: [],
             warped_image_path: `${EXAM_ID}/${input.submissionId}.jpg`,
+            source_filename: input.sourceFilename ?? null,
             exif_captured_at: null,
             created_at: "2026-12-22T09:00:00Z",
             updated_at: "2026-12-22T09:00:00Z",
@@ -390,6 +392,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
               status: "ok" as const,
               flags: [],
               warped_image_path: `${EXAM_ID}/${input.submissionId}.jpg`,
+            source_filename: input.sourceFilename ?? null,
               exif_captured_at: null,
               created_at: "2026-12-22T09:00:00Z",
               updated_at: "2026-12-22T09:00:00Z",
@@ -468,6 +471,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
       status: "flagged",
       flags: priorFlags,
       warped_image_path: `${EXAM_ID}/${priorId}.jpg`,
+      source_filename: null,
       exif_captured_at: null,
       created_at: "2026-12-22T08:00:00Z",
       updated_at: "2026-12-22T09:05:00Z",
@@ -529,6 +533,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
             status: "flagged" as const,
             flags: ["DUPLICATE_STUDENT"],
             warped_image_path: `${EXAM_ID}/${input.submissionId}.jpg`,
+            source_filename: input.sourceFilename ?? null,
             exif_captured_at: null,
             created_at: "2026-12-22T09:00:00Z",
             updated_at: "2026-12-22T09:00:00Z",
@@ -730,6 +735,7 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
             status: "ok",
             flags: [],
             warped_image_path: `${EXAM_ID}/${firstSubId!}.jpg`,
+            source_filename: "sheet1.jpg",
             exif_captured_at: null,
             created_at: "2026-12-22T09:00:00Z",
             updated_at: "2026-12-22T09:00:00Z",
@@ -744,6 +750,120 @@ describe("P4.3 ScanUploadTab (RED-10, RED-11, RED-12)", () => {
     await waitFor(() => {
       expect(ring1).toHaveAttribute("aria-valuenow", "100");
       expect(ring1).toHaveTextContent("100%");
+    });
+  });
+
+  it("passes sourceFilename to persistScannedSheet for both parsed and rejected sheets", async () => {
+    const authHarness = createMockAuthService({
+      initialSession: createMockSession(),
+    });
+    const persistCalls: PersistScannedSheetInput[] = [];
+    const submissionsService: SubmissionsService = {
+      ...P5_SUBMISSIONS_STUBS,
+      listExamSubmissionsPaginated: vi.fn(async () => ({
+        ok: true as const,
+        data: [],
+      })),
+      listStudentsPaginated: vi.fn(async () => ({
+        ok: true as const,
+        data: STUDENTS,
+      })),
+      persistScannedSheet: vi.fn(async (input: PersistScannedSheetInput) => {
+        persistCalls.push(input);
+        const row: SubmissionRow = {
+          id: input.submissionId,
+          exam_id: EXAM_ID,
+          student_id: input.outcome === "rejected" ? null : STUDENTS[0]!.id,
+          set: input.outcome === "rejected" ? null : "A",
+          answers: Array.from({ length: 60 }, () => "A"),
+          per_bubble_confidence: {},
+          score_raw: input.outcome === "rejected" ? 0 : 60,
+          score_pct: input.outcome === "rejected" ? 0 : 100,
+          status: input.outcome === "rejected" ? "rejected" : "ok",
+          flags: input.outcome === "rejected" ? [input.rejectionFlag] : [],
+          warped_image_path:
+            input.outcome === "rejected"
+              ? null
+              : `${EXAM_ID}/${input.submissionId}.jpg`,
+          source_filename: input.sourceFilename ?? null,
+          exif_captured_at: null,
+          created_at: "2026-12-22T09:00:00Z",
+          updated_at: "2026-12-22T09:00:00Z",
+        };
+        return {
+          ok: true as const,
+          data: {
+            submission: row,
+            updatedDuplicates: [],
+            duplicateSyncFailures: [],
+            abortedDuplicateReason: null,
+          },
+        };
+      }),
+      applyDuplicateFlags: vi.fn(async () => ({
+        updated: [],
+        failed: [],
+        abortedReason: null,
+      })),
+    };
+
+    const scannerClient: ScannerClient = {
+      getEngineState: (): EngineState => ({
+        status: "ready",
+        cacheUsed: false,
+        loadMs: 5,
+      }),
+      subscribeEngineState: () => () => {},
+      ensureReady: vi.fn(async () => ({ ok: true as const })),
+      scanFile: vi.fn(async ({ jobId, file }: ScanJobInput) => {
+        if (file.name === "broken_scan.jpg") {
+          return {
+            type: "scan:result" as const,
+            protocolVersion: 1 as const,
+            jobId,
+            outcome: "rejected" as const,
+            rejectionFlag: "MARKS_NOT_FOUND" as const,
+            message: "Corner marks not found.",
+            exifCapturedAt: null,
+            durationMs: 5,
+          };
+        }
+        return makeParsedResult(jobId);
+      }),
+      cancelJob: vi.fn(),
+      dispose: vi.fn(),
+    };
+
+    render(
+      <AuthProvider authService={authHarness.service}>
+        <ScanUploadTab
+          exam={EXAM}
+          answerKeys={KEYS}
+          mode="desktop"
+          submissionsService={submissionsService}
+          scannerClient={scannerClient}
+        />
+      </AuthProvider>,
+    );
+
+    const fileInput = await screen.findByLabelText(/choose sheet photos/i);
+    fireEvent.change(fileInput, {
+      target: {
+        files: [makeFile("grade10_sheet_01.jpg"), makeFile("broken_scan.jpg")],
+      },
+    });
+
+    await waitFor(() => {
+      expect(persistCalls).toHaveLength(2);
+    });
+
+    expect(persistCalls[0]).toMatchObject({
+      outcome: "parsed",
+      sourceFilename: "grade10_sheet_01.jpg",
+    });
+    expect(persistCalls[1]).toMatchObject({
+      outcome: "rejected",
+      sourceFilename: "broken_scan.jpg",
     });
   });
 });

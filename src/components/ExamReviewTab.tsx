@@ -17,6 +17,7 @@ import {
 import {
   computeMarkedSheetOverlayModel,
   computeReviewFilterCounts,
+  getSubmissionDisplayFilename,
   matchesReviewFilter,
   planBubbleOverride,
   planSetOverride,
@@ -81,8 +82,12 @@ interface DuplicateCompareCardProps {
   readonly student: StudentRow | null;
   readonly isRecommended: boolean;
   readonly isMutating: boolean;
+  readonly isPendingConfirm: boolean;
+  readonly otherScanCount: number;
   readonly submissionsService: SubmissionsService;
-  readonly onKeepThisScan: (winner: SubmissionRow) => void;
+  readonly onRequestKeep: (candidateId: string) => void;
+  readonly onConfirmKeep: (winner: SubmissionRow) => void;
+  readonly onCancelKeep: () => void;
 }
 
 function DuplicateCompareCard({
@@ -92,8 +97,12 @@ function DuplicateCompareCard({
   student,
   isRecommended,
   isMutating,
+  isPendingConfirm,
+  otherScanCount,
   submissionsService,
-  onKeepThisScan,
+  onRequestKeep,
+  onConfirmKeep,
+  onCancelKeep,
 }: DuplicateCompareCardProps) {
   const { imageUrl, imageState, imageError, retry } = useWarpedSheetImage({
     submissionId: submission.id,
@@ -116,6 +125,8 @@ function DuplicateCompareCard({
     [answerKeys, exam.item_count, submission],
   );
 
+  const displayFilename = getSubmissionDisplayFilename(submission);
+
   return (
     <article
       className={`duplicate-compare-card${isRecommended ? " duplicate-compare-card--recommended" : ""}`}
@@ -123,6 +134,11 @@ function DuplicateCompareCard({
       <div className="duplicate-compare-card__head">
         <div>
           <strong>{student ? student.name : "Unmatched Student"}</strong>
+          {displayFilename && (
+            <p className="review-queue-item__file" title={displayFilename}>
+              {displayFilename}
+            </p>
+          )}
           <p className="exams-card__sub">
             Set {submission.set ?? "—"} · {submission.score_raw} /{" "}
             {exam.item_count} ({formatScorePct(submission.score_pct)})
@@ -158,14 +174,44 @@ function DuplicateCompareCard({
         title={`Duplicate candidate ${submission.id}`}
       />
 
-      <button
-        type="button"
-        className={`btn ${isRecommended ? "btn-primary" : "btn-white"} btn-sm`}
-        disabled={isMutating}
-        onClick={() => onKeepThisScan(submission)}
-      >
-        Keep This Scan
-      </button>
+      {isPendingConfirm ? (
+        <div
+          className="alert-banner alert-amber review-inline-confirm"
+          role="status"
+        >
+          <span>
+            Keep this scan and permanently delete {otherScanCount} other{" "}
+            {otherScanCount === 1 ? "scan" : "scans"}?
+          </span>
+          <div className="review-inline-confirm__actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={isMutating}
+              onClick={() => onConfirmKeep(submission)}
+            >
+              Confirm Keep
+            </button>
+            <button
+              type="button"
+              className="btn btn-white btn-sm"
+              disabled={isMutating}
+              onClick={onCancelKeep}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={`btn ${isRecommended ? "btn-primary" : "btn-white"} btn-sm`}
+          disabled={isMutating}
+          onClick={() => onRequestKeep(submission.id)}
+        >
+          Keep This Scan
+        </button>
+      )}
     </article>
   );
 }
@@ -198,6 +244,15 @@ export function ExamReviewTab({
   const [quickAddSection, setQuickAddSection] = useState("");
   const [quickAddQr, setQuickAddQr] = useState("");
   const [quickAddError, setQuickAddError] = useState<string | null>(null);
+
+  // Two-step inline confirmation state (reset when activeSubmission changes)
+  const [pendingStudentId, setPendingStudentId] = useState<string | null>(null);
+  const [pendingKeepWinnerId, setPendingKeepWinnerId] = useState<string | null>(
+    null,
+  );
+  const [pendingDismissRejectedId, setPendingDismissRejectedId] = useState<
+    string | null
+  >(null);
 
   // Mutation & error state
   const [isMutating, setIsMutating] = useState(false);
@@ -293,6 +348,14 @@ export function ExamReviewTab({
     return filteredQueue[0] ?? null;
   }, [filteredQueue, selectedId]);
 
+  const activeSubmissionId = activeSubmission?.id ?? null;
+
+  useEffect(() => {
+    setPendingStudentId(null);
+    setPendingKeepWinnerId(null);
+    setPendingDismissRejectedId(null);
+  }, [activeSubmissionId]);
+
   const studentById = useMemo(() => {
     const map = new Map<string, StudentRow>();
     for (const s of students) {
@@ -300,6 +363,26 @@ export function ExamReviewTab({
     }
     return map;
   }, [students]);
+
+  const studentsWithExistingScan = useMemo(() => {
+    const set = new Set<string>();
+    for (const sub of submissions) {
+      if (
+        sub.student_id !== null &&
+        sub.status !== "rejected" &&
+        sub.id !== activeSubmissionId
+      ) {
+        set.add(sub.student_id);
+      }
+    }
+    return set;
+  }, [activeSubmissionId, submissions]);
+
+  const pendingStudent = pendingStudentId
+    ? (studentById.get(pendingStudentId) ?? null)
+    : null;
+  const pendingStudentHasExistingScan =
+    pendingStudent !== null && studentsWithExistingScan.has(pendingStudent.id);
 
   const configuredKeyBySet = useMemo(() => {
     const map = new Map<ExamSet, AnswerKeyRow>();
@@ -869,6 +952,10 @@ export function ExamReviewTab({
     );
   }
 
+  const activeDisplayFilename = activeSubmission
+    ? getSubmissionDisplayFilename(activeSubmission)
+    : null;
+
   return (
     <div className="exams-stack">
       {pausedBannerError && (
@@ -960,6 +1047,7 @@ export function ExamReviewTab({
                   ? (studentById.get(sub.student_id) ?? null)
                   : null;
                 const isSelected = activeSubmission?.id === sub.id;
+                const itemFilename = getSubmissionDisplayFilename(sub);
                 return (
                   <button
                     key={sub.id}
@@ -976,6 +1064,14 @@ export function ExamReviewTab({
                         {sub.status}
                       </span>
                     </div>
+                    {itemFilename && (
+                      <span
+                        className="review-queue-item__file"
+                        title={itemFilename}
+                      >
+                        {itemFilename}
+                      </span>
+                    )}
                     <div className="review-queue-item__flags">
                       {sub.flags.map((f) => (
                         <span key={f} className="pill pill-slate">
@@ -995,51 +1091,96 @@ export function ExamReviewTab({
               className="glass-card exams-card"
               aria-label="Review Inspector"
             >
-              <div className="exams-card__header">
-                <div>
-                  <h3 className="exams-card__title">
-                    {activeSubmission.student_id
-                      ? (studentById.get(activeSubmission.student_id)?.name ??
-                        "Unmatched Student")
-                      : "Unmatched Student"}
-                  </h3>
-                  <p className="exams-card__sub">
-                    Set {activeSubmission.set ?? "Unassigned"} ·{" "}
-                    {activeSubmission.status === "rejected"
-                      ? "Rejected scan"
-                      : `${activeSubmission.score_raw} / ${exam.item_count} (${formatScorePct(activeSubmission.score_pct)})`}{" "}
-                    ·{" "}
-                    {formatUtcTimestampLabel(
-                      activeSubmission.exif_captured_at ??
-                        activeSubmission.created_at,
+                <div className="exams-card__header">
+                  <div>
+                    <h3 className="exams-card__title">
+                      {activeSubmission.student_id
+                        ? (studentById.get(activeSubmission.student_id)?.name ??
+                          "Unmatched Student")
+                        : "Unmatched Student"}
+                    </h3>
+                    {activeDisplayFilename && (
+                      <p
+                        className="review-queue-item__file"
+                        title={activeDisplayFilename}
+                      >
+                        File: {activeDisplayFilename}
+                      </p>
                     )}
-                  </p>
-                </div>
-                <span
-                  className={`pill ${activeSubmission.status === "rejected" ? "pill-danger" : "pill-amber"}`}
-                >
-                  {activeSubmission.status}
-                </span>
-              </div>
-
-              {activeSubmission.status === "rejected" ? (
-                <div className="exams-stack">
-                  <div className="alert-banner alert-danger">
-                    <span>
-                      This scan was rejected ({activeSubmission.flags.join(", ")}
-                      ) and excluded from grading.
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-danger-soft btn-sm"
-                      disabled={isActionDisabled}
-                      onClick={handleDismissRejected}
-                    >
-                      Dismiss Rejected Scan
-                    </button>
+                    <p className="exams-card__sub">
+                      Set {activeSubmission.set ?? "Unassigned"} ·{" "}
+                      {activeSubmission.status === "rejected"
+                        ? "Rejected scan"
+                        : `${activeSubmission.score_raw} / ${exam.item_count} (${formatScorePct(activeSubmission.score_pct)})`}{" "}
+                      ·{" "}
+                      {formatUtcTimestampLabel(
+                        activeSubmission.exif_captured_at ??
+                          activeSubmission.created_at,
+                      )}
+                    </p>
                   </div>
+                  <span
+                    className={`pill ${activeSubmission.status === "rejected" ? "pill-danger" : "pill-amber"}`}
+                  >
+                    {activeSubmission.status}
+                  </span>
                 </div>
-              ) : duplicateGroup.length >= 2 ? (
+
+                {activeSubmission.status === "rejected" ? (
+                  <div className="exams-stack">
+                    <div className="alert-banner alert-danger">
+                      <span>
+                        {activeDisplayFilename
+                          ? `${activeDisplayFilename}: `
+                          : ""}
+                        This scan was rejected (
+                        {activeSubmission.flags.join(", ")}) and excluded from
+                        grading.
+                      </span>
+                      {pendingDismissRejectedId !== activeSubmission.id && (
+                        <button
+                          type="button"
+                          className="btn btn-danger-soft btn-sm"
+                          disabled={isActionDisabled}
+                          onClick={() =>
+                            setPendingDismissRejectedId(activeSubmission.id)
+                          }
+                        >
+                          Dismiss Rejected Scan
+                        </button>
+                      )}
+                    </div>
+                    {pendingDismissRejectedId === activeSubmission.id && (
+                      <div
+                        className="alert-banner alert-danger review-inline-confirm"
+                        role="status"
+                      >
+                        <span>Permanently delete this rejected scan?</span>
+                        <div className="review-inline-confirm__actions">
+                          <button
+                            type="button"
+                            className="btn btn-danger-soft btn-sm"
+                            disabled={isActionDisabled}
+                            onClick={() => {
+                              setPendingDismissRejectedId(null);
+                              handleDismissRejected();
+                            }}
+                          >
+                            Confirm Dismiss
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-white btn-sm"
+                            disabled={isActionDisabled}
+                            onClick={() => setPendingDismissRejectedId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : duplicateGroup.length >= 2 ? (
                 <div className="exams-stack">
                   <p className="exams-card__sub">
                     Multiple scans matched the same student. Compare side-by-side
@@ -1059,8 +1200,17 @@ export function ExamReviewTab({
                         }
                         isRecommended={candidate.id === preferredDuplicateId}
                         isMutating={isActionDisabled}
+                        isPendingConfirm={pendingKeepWinnerId === candidate.id}
+                        otherScanCount={duplicateGroup.length - 1}
                         submissionsService={submissionsService}
-                        onKeepThisScan={handleKeepThisScan}
+                        onRequestKeep={(candidateId) =>
+                          setPendingKeepWinnerId(candidateId)
+                        }
+                        onConfirmKeep={(winner) => {
+                          setPendingKeepWinnerId(null);
+                          handleKeepThisScan(winner);
+                        }}
+                        onCancelKeep={() => setPendingKeepWinnerId(null)}
                       />
                     ))}
                   </div>
@@ -1180,27 +1330,75 @@ export function ExamReviewTab({
                     />
 
                     <div className="review-student-list">
-                      {filteredStudents.slice(0, 8).map((stu) => (
-                        <button
-                          key={stu.id}
-                          type="button"
-                          className="btn btn-white btn-sm review-student-option"
-                          aria-label={`Assign ${stu.name}`}
-                          disabled={isActionDisabled}
-                          onClick={() => handleAssignExistingStudent(stu.id)}
-                        >
-                          <span>
-                            <strong>{stu.name}</strong> ({stu.section})
-                          </span>
-                          <span className="kpi-card__sub">{stu.qr_value}</span>
-                        </button>
-                      ))}
+                      {filteredStudents.slice(0, 8).map((stu) => {
+                        const isSelected = pendingStudentId === stu.id;
+                        const hasScan = studentsWithExistingScan.has(stu.id);
+                        return (
+                          <button
+                            key={stu.id}
+                            type="button"
+                            className={`btn btn-white btn-sm review-student-option${isSelected ? " review-student-option--selected" : ""}`}
+                            aria-label={`Assign ${stu.name}`}
+                            aria-pressed={isSelected}
+                            disabled={isActionDisabled}
+                            onClick={() => setPendingStudentId(stu.id)}
+                          >
+                            <span>
+                              <strong>{stu.name}</strong> ({stu.section})
+                            </span>
+                            <span className="review-student-option__meta">
+                              {hasScan && (
+                                <span className="pill pill-amber">
+                                  Has scan
+                                </span>
+                              )}
+                              <span className="kpi-card__sub">
+                                {stu.qr_value}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                     {filteredStudents.length > 8 && (
                       <p className="kpi-card__sub">
                         Showing 8 of {filteredStudents.length} students — type to
                         narrow results.
                       </p>
+                    )}
+                    {pendingStudent && (
+                      <div
+                        className={`alert-banner ${pendingStudentHasExistingScan ? "alert-amber" : "alert-olive"} review-inline-confirm`}
+                        role={pendingStudentHasExistingScan ? "alert" : "status"}
+                      >
+                        <span>
+                          {pendingStudentHasExistingScan
+                            ? `${pendingStudent.name} already has a submission in this exam. Assigning will mark both as DUPLICATE_STUDENT.`
+                            : `Assign ${pendingStudent.name} (${pendingStudent.section}) to this sheet?`}
+                        </span>
+                        <div className="review-inline-confirm__actions">
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={isActionDisabled}
+                            onClick={() => {
+                              const idToAssign = pendingStudent.id;
+                              setPendingStudentId(null);
+                              handleAssignExistingStudent(idToAssign);
+                            }}
+                          >
+                            Confirm Assign
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-white btn-sm"
+                            disabled={isActionDisabled}
+                            onClick={() => setPendingStudentId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
 
