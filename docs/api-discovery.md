@@ -1,11 +1,11 @@
 # Tsek Grade — API & Integration Discovery
 
-> **Phase 5 Update (`P5.3`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, and local WASM/PDF worker interfaces.
+> **Phase 6 Update (`P6.2`)** — Source of truth for active backend endpoints, Supabase Postgres tables/RLS, Storage bucket contracts, Supabase Auth session lifecycle, client service boundaries, local WASM/PDF worker interfaces, and Vercel Free static hosting rules.
 > Updated at the start of each Tier 2 phase before `@integration-contract` generates endpoint contracts.
 
 ---
 
-## 1. Current Status (Phase 5 — `P1.1` + `P1.2` + `P2.2` + `P3.2` + `P4.1`–`P4.3` + `P5.1`–`P5.2` Active; `P5.3` In Contract)
+## 1. Current Status (Phase 6 — `P1.1` + `P1.2` + `P2.2` + `P3.2` + `P4.1`–`P4.3` + `P5.1`–`P5.3` + `P6.2` Active; `P6.1` Blocked on P1/P2/P4)
 
 - **Backend-as-a-Service:** Supabase Free (PostgREST Data API + Postgres 17 + RLS + Private Storage + GoTrue Email/Password Auth).
 - **Client SDK & Environment Contract:**
@@ -112,15 +112,15 @@
     - For duplicate resolution: after loser deletion, re-check remaining non-rejected submissions for that `student_id`; clear `DUPLICATE_STUDENT` on the winner iff no collision remains (preserving other pre-existing flags), transitioning `flagged → resolved` iff `nextFlags.length === 0`.
     - Post-DB-delete Storage cleanup failures are surfaced as non-blocking inline warnings without reverting the committed DB state.
 
-- **Phase 5 Exports, Marked PDF Web Worker & 30-Day Storage TTL / Settings Boundary (`P5.3` — IN CONTRACT over existing `P1.1` `warped-sheets` bucket + `public.exams` + `public.submissions` + `public.students` RLS; zero new migrations):**
-  - **Client-Side Web Worker PDF Compiler (`src/workers/pdf.worker.ts` + client service):**
-    - Dedicated lazy ES module Web Worker (`new Worker(new URL("../workers/pdf.worker.ts", import.meta.url), { type: "module" })`), desktop-only (`useDeviceMode().mode === "desktop"`), powered by `pdf-lib` (pending explicit user approval before `npm install`).
+- **Phase 5 Exports, Marked PDF Web Worker & 30-Day Storage TTL / Settings Boundary (`P5.3` — ACTIVE, live via PR #10 `a3e072a` over existing `P1.1` `warped-sheets` bucket + `public.exams` + `public.submissions` + `public.students` RLS; zero new migrations):**
+  - **Client-Side Web Worker PDF Compiler (`src/workers/pdf.worker.ts` + `src/services/pdfExportClient.ts`):**
+    - Dedicated lazy ES module Web Worker (`new Worker(new URL("../workers/pdf.worker.ts", import.meta.url), { type: "module" })`), desktop-only (`useDeviceMode().mode === "desktop"`), powered by `pdf-lib` (`^1.17.1`, installed).
     - Consumes clean warped JPEG bytes fetched from `warped-sheets` (via `supabase.storage.from("warped-sheets").createSignedUrl()` or `.download()`, reusing `classifyStorageError` with `statusCode` before `status`), current `AnswerKeyRow[]`, `StudentRow[]`, and `DEFAULT_ZG60_LAYOUT`.
     - Reuses zero-DOM `computeMarkedSheetOverlayModel()` + `projectZg60BubbleGeometry()` from `src/domain/markedSheetOverlay.ts` to burn fresh translucent overlays + top header banner (WinAnsi-safe) + diagonal `NEEDS REVIEW` watermark on `flagged` pages.
     - Streams per-page progress (`Building PDF: X / N pages…`), supports cancellation, revokes scoped Blob/Object URLs cleanly, and outputs compiled PDF `ArrayBuffer`/`Blob`.
   - **Storage Usage Metering (`warped-sheets` `storage.list` + paginated `public.exams` / `public.submissions` — authenticated `SELECT` RLS active):**
     - Reads paginated `public.exams` (including `created_at`, `photos_cleared_at`) and paginated `public.submissions` with non-null `warped_image_path` (`.range()`).
-    - Lists per-exam folders in `warped-sheets` via paginated `supabase.storage.from("warped-sheets").list(examId, { limit, offset })` to aggregate exact `metadata.size` bytes against the 1 GB Supabase Free quota (`1_073_741_824` or `1_000_000_000` locked in contract), falling back to `"Size unavailable"` if `metadata.size` is absent.
+    - Lists per-exam folders in `warped-sheets` via paginated `supabase.storage.from("warped-sheets").list(examId, { limit, offset })` to aggregate exact `metadata.size` bytes against the 1 GB Supabase Free quota (`STORAGE_QUOTA_BYTES = 1_000_000_000` in `src/services/storageTtlService.ts`), falling back to `"Size unavailable"` if `metadata.size` is absent.
     - Zero new SQL migrations or RPCs required.
   - **Manual Finalize & Clear Photos + 30-Day UTC Auto-Purge (`warped-sheets` `.remove()` + `public.submissions` `UPDATE` + `public.exams` `UPDATE` — authenticated policies active):**
     - **Safe purge ordering per exam:**
@@ -133,20 +133,21 @@
 
 ---
 
-## 2. Planned Phase 1–5 Integration Boundaries
+## 2. Planned Phase 1–6 Integration Boundaries
 
 Derived from [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md) §6–§7 and [docs/implementation-plan.md](./implementation-plan.md):
 
 | Boundary | Planned Phase | Target Layer / Technology | Status | Notes |
 |---|---|---|---|---|
 | **Supabase Postgres + RLS** (`students`, `exams`, `answer_keys`, `submissions`) | Phase 1 (`P1.1`) | `supabase/migrations/` + `src/services/` + Postgres RLS / `CHECK` / `FK` | `ACTIVE` | Live via PR #3 (`2b68451`). Anon role receives 0 rows and `401/403` (`42501`); explicit handling for `23505`, `23503`, `23514`, `42501`; UTC `timestamptz`. |
-| **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, signed URL reads, loser/rejected `.remove()`, 1 GB usage listing, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.1`–`P5.2` signed URLs + delete, `P5.3` usage + TTL) | `supabase/migrations/` + `src/services/submissionsService.ts` + Storage RLS | `ACTIVE (Bucket/RLS/Upload/Signed URL/Delete) / IN CONTRACT (P5.3 Usage & TTL Purge)` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); per-sheet `<exam_id>/<submission_id>.jpg` upload + rollback live via PR #8 (`e3cef1d`); signed URLs + DB-first loser/rejected delete live via PR #9 (`a8aa0ea`); usage listing + chunked TTL purge in `P5.3`. |
+| **Supabase Storage (`warped-sheets`)** (private bucket, ~150–250 KB clean warped JPEGs, signed URL reads, loser/rejected `.remove()`, 1 GB usage listing, 30-day TTL purge) | Phase 1 (`P1.1` bucket/RLS), Phase 4 (`P4.3` upload), Phase 5 (`P5.1`–`P5.2` signed URLs + delete, `P5.3` usage + TTL) | `supabase/migrations/` + `src/services/submissionsService.ts` + `src/services/storageTtlService.ts` + Storage RLS | `ACTIVE` | Bucket & `storage.objects` RLS live via PR #3 (`2b68451`); per-sheet `<exam_id>/<submission_id>.jpg` upload + rollback live via PR #8 (`e3cef1d`); signed URLs + DB-first loser/rejected delete live via PR #9 (`a8aa0ea`); usage listing + chunked TTL purge live via PR #10 (`a3e072a`). |
 | **Supabase Auth** (Email/Password single teacher session, JWT refresh, paused-DB detection) | Phase 1 (`P1.2`) | `src/services/authService.ts` + `src/components/AuthProvider.tsx` + `@supabase/supabase-js` | `ACTIVE` | Live via PR #4 (`448c982`). Single seeded teacher account; `/login`, `AuthGuard`, paused-DB banner, and inline `SessionExpiredModal`. |
 | **Student Roster Client Service (`public.students`)** (list, single insert, non-destructive CSV diff upsert) | Phase 2 (`P2.2`) | `src/services/studentsService.ts` + `src/domain/rosterCsv.ts` | `ACTIVE` | Live via PR #6 (`045aae1`). Reuses `P1.1` `public.students` table/RLS and `P2.1` pure CSV engine (`src/domain/rosterCsv.ts`); updates by `entry.studentId`; zero deletes. |
 | **Exams, Answer Keys & Submissions Read/Rescore Service (`public.exams`, `public.answer_keys`, `public.submissions`)** | Phase 3 (`P3.2`) | `src/services/examsService.ts` + `src/domain/scoring.ts` | `ACTIVE` | Reuses `P1.1` tables/RLS/indexes (zero migrations); dashboard read, exam CRUD, key upsert (`exam_id,set`), and batch auto-rescore with partial-failure recovery. |
 | **Client-Side Web Worker OMR Engine & Per-Sheet Persistence** (`opencv.js` WASM, `zxing-wasm`, JS HEIC decoder, `layouts/zg60.json`, `submissionsService.ts`) | Phase 4 (`P4.1`, `P4.2`, `P4.3`) | `src/workers/omr.worker.ts` + `src/workers/omrPipeline.ts` + `src/services/scannerClient.ts` + `src/services/submissionsService.ts` | `ACTIVE` | Live via PR #8 (`e3cef1d`). Desktop browsers only (`useDeviceMode().mode === "desktop"`); per-sheet processing with `cv.Mat.delete()` cleanup and immediate `warped-sheets` + `submissions` persistence. |
 | **Phase 5 Review, Signed URL Retrieval & Resolution Service** (`createSignedUrl`, bubble/set/student override PATCH, DB-first duplicate loser / rejected delete + Storage `.remove()`) | Phase 5 (`P5.1`, `P5.2`) | `src/services/submissionsService.ts` + `src/services/studentsService.ts` + `src/domain/scoring.ts` | `ACTIVE` | Live via PR #9 (`a8aa0ea`). Reuses `P1.1` tables/RLS/bucket (zero migrations); desktop-only mutations, mobile read-only signed URL viewing; DB-first delete ordering with shared-path guard. |
-| **Client-Side Web Worker PDF Compiler & Storage TTL Service** (`pdf-lib` on-demand marked sheet compilation, `/settings` 1 GB meter, manual Clear Photos & 30-day UTC auto-purge) | Phase 5 (`P5.3`) | `src/workers/pdf.worker.ts` + `src/services/` + `src/domain/csvExport.ts` | `IN CONTRACT` | Desktop browsers only for PDF & cleanup; disabled with tooltip after manual Clear Photos or 30-day TTL; CSV export stays permanently enabled. |
+| **Client-Side Web Worker PDF Compiler & Storage TTL Service** (`pdf-lib` on-demand marked sheet compilation, `/settings` 1 GB meter, manual Clear Photos & 30-day UTC auto-purge) | Phase 5 (`P5.3`) | `src/workers/pdf.worker.ts` + `src/services/pdfExportClient.ts` + `src/services/storageTtlService.ts` + `src/domain/csvExport.ts` | `ACTIVE` | Live via PR #10 (`a3e072a`). Desktop browsers only for PDF & cleanup; disabled with tooltip after manual Clear Photos or 30-day TTL; CSV export stays permanently enabled. |
+| **Vercel Free Static Hosting, WASM MIME & Mobile Read-Only E2E** (`vercel.json`, `docs/deployment-guide.md`, `P6.2`) | Phase 6 (`P6.2`) | `vercel.json` + `src/deployConfig.test.ts` + `src/App.deviceGating.e2e.test.tsx` | `ACTIVE` | Single primary hosting config (`vercel.json`) with `/assets/(.*)\.wasm` MIME + immutable cache, `/((?!assets/).*)` SPA rewrite, safe baseline headers (no COOP/COEP or breaking CSP), and full-route desktop/768px/mobile gating verification. `P6.1` real-photo calibration remains blocked on teacher P1/P2/P4 files. |
 
 ---
 

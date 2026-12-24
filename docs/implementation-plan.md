@@ -116,7 +116,7 @@ flowchart LR
 | ID | Status | Deliverable | PM Tier | Key Spec / Contract | Fail-First RED Tests (Write Before Code) |
 |---|---|---|---|---|---|
 | **P6.1** | [ ] | **Real-Data Calibration & 99% Accuracy Benchmark** (`layouts/zg60.json`, ZipGrade QR/CSV presets) | **Tier 2 (Blocked on P1, P2, P4)** | Calibrates `layouts/zg60.json` from blank 60-item PDF (**P4**), locks QR segment extractor (**P1**) and default ZipGrade CSV mapping (**P2**), and runs automated benchmark against 20+ real labeled phone photos. | **Hard Release Gate (intentionally RED until P1/P2/P4 arrive):**<br>1. Per-question accuracy on unflagged predictions across 20+ real photos **≥ 99.0%**.<br>2. Flagged question rate **≤ 5.0%**.<br>3. Zero silent misreads across ground-truth labeled set.<br>4. 50-photo batch runtime on desktop **< 120 seconds**. |
-| **P6.2** | [ ] | **Mobile Read-Only E2E Check & Free-Tier Deployment Config** (`vercel.json` / CF Pages headers, COOP/COEP if needed for WASM, smoke guide) | **Tier 1** | Verifies mobile read-only flow end-to-end, configures static SPA rewrites & WASM MIME/caching headers, and documents 1-time teacher account seeding + Supabase Free wake-up steps. | 1. Production build serves `.wasm` assets with `application/wasm` and clean SPA fallback on `/exams/:id`.<br>2. Live Playwright check confirms desktop full flow + mobile read-only restriction. |
+| **P6.2** | [x] | **Mobile Read-Only E2E Check & Free-Tier Deployment Config** (`vercel.json`, `docs/deployment-guide.md`, automated config & capability E2E tests) | **Tier 1** | Verifies mobile read-only flow end-to-end, configures static SPA rewrites & WASM MIME/caching headers, and documents 1-time teacher account seeding + Supabase Free wake-up steps. | 1. Production build serves `.wasm` assets with `application/wasm` and clean SPA fallback on `/exams/:id`.<br>2. Live Playwright check confirms desktop full flow + mobile read-only restriction. |
 
 ---
 
@@ -132,7 +132,7 @@ To avoid review overhead on logic-only PRs, remaining sub-items (`P2.2` – `P6.
 | **PR #8** | **`P4.1` + `P4.2` + `P4.3`** *(Phase 4)* | `feature/p4-omr-worker-scan` | Web Worker OMR (`opencv.js`, `zxing-wasm`, HEIC, `zg60.json`) + `/exams/:id?tab=scan` live batch upload & per-sheet Supabase persistence |
 | **PR #9** | **`P5.1` + `P5.2`** *(Phase 5 — Review)* | `feature/p5-overlays-review-queue` | `/exams/:id` Results + `MarkedSheetDrawer` live overlays + `?tab=review` bubble overrides & side-by-side Duplicate Resolver |
 | **PR #10** | **`P5.3`** *(Phase 5 — Export & TTL)* | `feature/p5-3-exports-storage-ttl` | UTF-8-BOM CSV export, Web Worker compiled Marked PDF, `/settings` 1 GB meter, 30-day TTL & manual Clear Photos |
-| **PR #11** | **`P6.1` + `P6.2`** *(Phase 6 — Launch)* | `feature/p6-calibration-launch` | Real-photo calibration benchmark *(blocked on P1/P2/P4)* + mobile read-only E2E & deployment config |
+| **PR #11** | **`P6.2`** *(Phase 6 — Deploy Config & E2E; `P6.1` remains blocked on P1/P2/P4)* | `feature/p6-2-e2e-deploy-config` | Mobile read-only E2E & Vercel Free deployment config (`P6.1` real-photo calibration benchmark follows once P1/P2/P4 arrive) |
 
 Invoke `/project-manager` with an explicit citation to the active PR bundle and sub-item(s) so the PM inlines the exact specs and enforces the fail-first TDD gate:
 
@@ -141,4 +141,4 @@ Invoke `/project-manager` with an explicit citation to the active PR bundle and 
 Enforce strict SDD + Fail-First TDD: write failing RED tests first, record RED output, then implement minimally to GREEN.
 ```
 
-Execution order: **PR #6 (`P2.2`)** → **PR #7 (`P3.1 + P3.2`)** → **PR #8 (`P4.1 + P4.2 + P4.3`)** → **PR #9 (`P5.1 + P5.2`)** → **PR #10 (`P5.3`)** → *(once teacher provides P1/P2/P4)* → **PR #11 (`P6.1 + P6.2`)**.
+Execution order: **PR #6 (`P2.2`)** → **PR #7 (`P3.1 + P3.2`)** → **PR #8 (`P4.1 + P4.2 + P4.3`)** → **PR #9 (`P5.1 + P5.2`)** → **PR #10 (`P5.3`)** → **PR #11 (`P6.2`)** → *(once teacher provides P1/P2/P4)* → **PR #12 (`P6.1`)**.
