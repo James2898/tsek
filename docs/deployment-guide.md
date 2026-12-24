@@ -87,8 +87,17 @@ Run these checks locally and against the deployed Vercel URL before promoting `d
 - [ ] `npm test` and `npm run lint` pass with zero failures.
 - [ ] Local production preview (`npm run preview`) serves `/login` with zero console errors, zero `/favicon.ico` 404s, and zero eager `.wasm` / `opencv` / worker requests on boot.
 
-### Live Vercel Edge-Header & Routing Checks (`curl -I`)
-Replace `<DEPLOY_URL>` with your Vercel Preview or Production URL and `<WASM_FILE>` with the built filename under `dist/assets/` (e.g., `zxing_reader-*.wasm`):
+### Live Vercel Edge-Header & Routing Checks (`curl -I` / DevTools `HEAD`)
+Replace `<DEPLOY_URL>` with your Vercel Preview or Production URL (with **no** trailing `/`) and `<WASM_FILE>` with the built filename under `dist/assets/` (e.g., `zxing_reader-*.wasm`):
+
+> [!NOTE]
+> Omit any trailing `/` on `<DEPLOY_URL>` (a double slash like `//assets/...` triggers `HTTP/2 308`). If Vercel Deployment Protection (SSO) is enabled on Preview deployments, raw `curl` receives `HTTP/2 302` to `vercel.com/sso-api`; verify headers instead via `vc curl -I "<DEPLOY_URL>/..."` or from a signed-in browser's DevTools Console:
+> ```js
+> for (const path of ["/assets/<WASM_FILE>", "/assets/does-not-exist-check.js", "/exams/test-id"]) {
+>   const r = await fetch(path, { method: "HEAD" });
+>   console.log(path, r.status, Object.fromEntries(r.headers));
+> }
+> ```
 
 ```bash
 # 1. Verify SPA deep-route fallback returns HTTP 200 text/html + baseline security headers
